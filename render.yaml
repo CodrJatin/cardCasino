@@ -1,0 +1,14 @@
+# Render Blueprint: one Node web service serving the built client + Socket.IO.
+# Tables live in memory, so keep this at ONE instance (don't enable autoscaling).
+services:
+  - type: web
+    name: deckhouse
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

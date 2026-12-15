@@ -1,0 +1,82 @@
+/**
+ * Socket.IO contract between client and server. Game-agnostic: game state
+ * and actions travel as `unknown` here and are typed by each game's own
+ * module (see shared/holdem/types.ts).
+ */
+
+export type GameId = "holdem" | "bluff" | "joker";
+
+export const CODE_LENGTH = 6;
+/** Room codes avoid look-alike characters (0/O, 1/I/L). */
+export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const MAX_NAME = 16;
+export const MAX_CHAT = 200;
+
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  /** 0..maxPlayers-1, clockwise. */
+  seat: number;
+  /** Index into the client avatar palette. */
+  avatar: number;
+  isHost: boolean;
+  connected: boolean;
+}
+
+export interface ChatMessage {
+  id: number;
+  ts: number;
+  kind: "chat" | "system";
+  playerId?: string;
+  name?: string;
+  text: string;
+}
+
+export interface RoomView {
+  code: string;
+  gameId: GameId;
+  tableName: string;
+  hostId: string;
+  /** Game-specific settings object (e.g. HoldemSettings). */
+  settings: unknown;
+  maxPlayers: number;
+  players: RoomPlayer[];
+  status: "lobby" | "playing";
+  chat: ChatMessage[];
+}
+
+export type Ack<T = {}> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void;
+
+export interface JoinResult {
+  code: string;
+  playerId: string;
+  /** Secret used to reclaim the seat after a refresh or dropped connection. */
+  token: string;
+}
+
+export interface ClientToServer {
+  "room:create": (p: { name: string; gameId: GameId; settings: unknown; tableName?: string }, ack: Ack<JoinResult>) => void;
+  "room:join": (p: { code: string; name: string; token?: string }, ack: Ack<JoinResult>) => void;
+  /** Cheap existence check used by the join box before asking for a name. */
+  "room:peek": (p: { code: string }, ack: Ack<{ tableName: string; gameId: GameId; players: number; maxPlayers: number; status: RoomView["status"] }>) => void;
+  "room:leave": () => void;
+  "room:settings": (p: { settings: unknown; tableName?: string }, ack: Ack) => void;
+  "room:start": (ack: Ack) => void;
+  /** Host ends the game and returns everyone to the waiting room. */
+  "room:end": (ack: Ack) => void;
+  "room:kick": (p: { playerId: string }, ack: Ack) => void;
+  "room:rename": (p: { name: string }, ack: Ack) => void;
+  "chat:send": (p: { text: string }) => void;
+  /** A move in the running game (shape defined by the game). */
+  "game:action": (action: unknown, ack: Ack) => void;
+  /** Non-move requests to the game, e.g. sit out / sit in / rebuy. */
+  "game:command": (cmd: { type: string; [k: string]: unknown }, ack: Ack) => void;
+}
+
+export interface ServerToClient {
+  "room:state": (room: RoomView) => void;
+  /** Personalised game view for this player (shape defined by the game). */
+  "game:state": (view: unknown) => void;
+  "chat:message": (msg: ChatMessage) => void;
+  "room:kicked": (p: { reason: string }) => void;
+}

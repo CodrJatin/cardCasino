@@ -1,0 +1,160 @@
+/**
+ * Client connection + app state. One socket for the whole app; React reads
+ * state through useStore() (useSyncExternalStore). Reconnects re-join the
+ * current table automatically with the saved seat token.
+ */
+import { io, type Socket } from "socket.io-client";
+import { useSyncExternalStore } from "react";
+import type { ChatMessage, ClientToServer, GameId, JoinResult, RoomView, ServerToClient } from "../../../shared/protocol";
+import { session, type Prefs } from "./session";
+
+export type AppSocket = Socket<ServerToClient, ClientToServer>;
+
+export interface AppState {
+  connected: boolean;
+  /** True once the first connection attempt has resolved either way. */
+  everConnected: boolean;
+  room: RoomView | null;
+  me: { code: string; playerId: string } | null;
+  game: unknown | null;
+  chat: ChatMessage[];
+  /** Chat messages that arrived while the chat tab was closed. */
+  unread: number;
+  prefs: Prefs;
+  /** Shown once on the home screen (e.g. after being removed from a table). */
+  notice: string | null;
+  /** Server clock minus local clock (ms), from the last game view. */
+  skew: number;
+}
+
+let state: AppState = {
+  connected: false,
+  everConnected: false,
+  room: null,
+  me: null,
+  game: null,
+  chat: [],
+  unread: 0,
+  prefs: session.prefs(),
+  notice: null,
+  skew: 0,
+};
+
+const listeners = new Set<() => void>();
+function set(patch: Partial<AppState>) {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+}
+export const getState = () => state;
+
+export function useStore<T>(sel: (s: AppState) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => sel(state),
+  );
+}
+
+export const socket: AppSocket = io({ transports: ["websocket", "polling"], autoConnect: true });
+
+/* ---------------- inbound ---------------- */
+socket.on("connect", () => {
+  set({ connected: true, everConnected: true });
+  // Re-join after a dropped connection or server restart.
+  const me = state.me;
+  if (me) {
+    const seat = session.seat(me.code);
+    if (seat) joinTable(me.code, session.name() || "Player").catch(() => leaveLocal("This table is no longer available."));
+  }
+});
+socket.on("disconnect", () => set({ connected: false }));
+socket.on("connect_error", () => set({ everConnected: true }));
+
+socket.on("room:state", (room) => {
+  // Union of what we have and the room's history, by id (a fresh join gets history; reconnects fill gaps).
+  const byId = new Map<number, ChatMessage>();
+  for (const m of [...state.chat, ...room.chat]) byId.set(m.id, m);
+  const chat = [...byId.values()].sort((a, b) => a.id - b.id).slice(-80);
+  set({ room, chat });
+});
+socket.on("game:state", (game) => {
+  const now = (game as { serverNow?: number })?.serverNow;
+  set({ game, skew: typeof now === "number" ? now - Date.now() : state.skew });
+});
+socket.on("chat:message", (msg) => {
+  if (state.chat.some((m) => m.id === msg.id)) return;
+  set({ chat: [...state.chat, msg].slice(-80), unread: msg.playerId === state.me?.playerId ? state.unread : state.unread + 1 });
+});
+socket.on("room:kicked", ({ reason }) => leaveLocal(reason || "You were removed from the table."));
+
+/* ---------------- outbound ---------------- */
+type AckRes<T> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** Emit with acknowledgement + timeout, resolving to the ack payload or rejecting with a readable Error. */
+export function request<T = {}>(fn: (ack: (r: AckRes<T>) => void) => void, timeoutMs = 8000): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("The server didn't answer. Check your connection.")), timeoutMs);
+    fn((r) => {
+      clearTimeout(t);
+      if (r && r.ok) resolve(r as T);
+      else reject(new Error((r as { error?: string })?.error || "Something went wrong."));
+    });
+  });
+}
+
+function adopt(res: JoinResult, name: string) {
+  session.saveSeat(res.code, res.token, res.playerId);
+  session.setName(name);
+  set({ me: { code: res.code, playerId: res.playerId }, notice: null });
+}
+
+export async function createTable(name: string, gameId: GameId, settings: unknown, tableName?: string) {
+  const res = await request<JoinResult>((ack) => socket.emit("room:create", { name, gameId, settings, tableName }, ack));
+  adopt(res, name);
+  return res;
+}
+
+export async function joinTable(code: string, name: string) {
+  code = code.toUpperCase();
+  const token = session.seat(code)?.token;
+  const res = await request<JoinResult>((ack) => socket.emit("room:join", { code, name, token }, ack));
+  adopt(res, name);
+  return res;
+}
+
+export function peekTable(code: string) {
+  return request<{ tableName: string; gameId: GameId; players: number; maxPlayers: number; status: RoomView["status"] }>((ack) =>
+    socket.emit("room:peek", { code: code.toUpperCase() }, ack),
+  );
+}
+
+/** Drop all table state locally (after leaving or being removed). */
+export function leaveLocal(notice: string | null = null) {
+  if (state.me) session.forgetSeat(state.me.code);
+  set({ room: null, me: null, game: null, chat: [], unread: 0, notice });
+}
+
+export function leaveTable() {
+  socket.emit("room:leave");
+  leaveLocal();
+}
+
+export const actions = {
+  start: () => request((ack) => socket.emit("room:start", ack)),
+  end: () => request((ack) => socket.emit("room:end", ack)),
+  settings: (settings: unknown, tableName?: string) => request((ack) => socket.emit("room:settings", { settings, tableName }, ack)),
+  kick: (playerId: string) => request((ack) => socket.emit("room:kick", { playerId }, ack)),
+  rename: (name: string) => request((ack) => socket.emit("room:rename", { name }, ack)),
+  chat: (text: string) => socket.emit("chat:send", { text }),
+  game: (action: unknown) => request((ack) => socket.emit("game:action", action, ack)),
+  command: (cmd: { type: string; [k: string]: unknown }) => request((ack) => socket.emit("game:command", cmd, ack)),
+};
+
+export function setPrefs(p: Partial<Prefs>) {
+  session.setPrefs(p);
+  set({ prefs: { ...state.prefs, ...p } });
+}
+export const markChatRead = () => state.unread && set({ unread: 0 });
+export const clearNotice = () => state.notice && set({ notice: null });

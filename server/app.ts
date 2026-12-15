@@ -1,0 +1,134 @@
+/**
+ * HTTP + Socket.IO server factory. Importing this file has no side effects;
+ * server/index.ts is the entry point that calls start(). Tests call
+ * createServer() and listen on an ephemeral port.
+ */
+import { existsSync } from "node:fs";
+import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import express from "express";
+import { Server } from "socket.io";
+import type { Ack, ClientToServer, ServerToClient } from "../shared/protocol";
+import { RoomManager, userMessage, type RoomTiming } from "./rooms";
+
+export interface ServerOptions {
+  roomTiming?: Partial<RoomTiming>;
+  /** Directory with the built client; defaults to ../client next to the bundle. */
+  clientDir?: string;
+}
+
+export interface AppServer {
+  httpServer: HttpServer;
+  io: Server<ClientToServer, ServerToClient>;
+  rooms: RoomManager;
+  /** Resolves with the bound port (pass 0 for an ephemeral port). */
+  listen(port: number): Promise<number>;
+  close(): Promise<void>;
+}
+
+/** dist/server/index.js -> dist/client. When run from source via tsx, use dist/client too. */
+function defaultClientDir(): string {
+  const file = fileURLToPath(import.meta.url);
+  const here = dirname(file);
+  return file.endsWith(".ts") ? join(here, "..", "dist", "client") : join(here, "..", "client");
+}
+
+export function createServer(opts: ServerOptions = {}): AppServer {
+  const app = express();
+  app.disable("x-powered-by");
+
+  app.get("/healthz", (_req, res) => {
+    res.type("text/plain").send("ok");
+  });
+
+  const clientDir = process.env.CLIENT_DIR || opts.clientDir || defaultClientDir();
+  const indexHtml = join(clientDir, "index.html");
+  if (existsSync(clientDir)) app.use(express.static(clientDir, { index: false, maxAge: "1h" }));
+  // SPA fallback so invite links like /t/ABC234 load the app.
+  app.get("*", (req, res, next) => {
+    if (req.path.startsWith("/socket.io")) return next();
+    if (!existsSync(indexHtml)) {
+      res.status(404).type("text/plain").send("Client not built. Run `npm run build` (or use the Vite dev server).");
+      return;
+    }
+    res.setHeader("Cache-Control", "no-cache");
+    res.sendFile(indexHtml);
+  });
+
+  const httpServer = createHttpServer(app);
+  const io = new Server<ClientToServer, ServerToClient>(httpServer, {
+    cors: { origin: ["http://localhost:5173", "http://127.0.0.1:5173"] },
+    maxHttpBufferSize: 16 * 1024,
+  });
+
+  const rooms = new RoomManager(
+    {
+      emit: (socketId, event, ...args) => {
+        (io.to(socketId).emit as (ev: string, ...a: unknown[]) => boolean)(event, ...args);
+      },
+      disconnect: (socketId) => {
+        io.sockets.sockets.get(socketId)?.disconnect(true);
+      },
+    },
+    opts.roomTiming,
+  );
+
+  /** Run a handler and always answer the ack (if the client sent one). */
+  function respond<T extends object>(ack: unknown, fn: () => T | void): void {
+    const reply = (typeof ack === "function" ? ack : () => {}) as Ack<any>;
+    try {
+      const out = fn();
+      reply({ ok: true, ...(out ?? {}) });
+    } catch (err) {
+      const msg = userMessage(err);
+      if (msg === null) console.error("[socket] handler error", err);
+      reply({ ok: false, error: msg ?? "Something went wrong. Please try again." });
+    }
+  }
+
+  /** For events without an ack: swallow and log unexpected errors. */
+  function quietly(fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      if (userMessage(err) === null) console.error("[socket] handler error", err);
+    }
+  }
+
+  io.on("connection", (socket) => {
+    // Listeners are typed by the contract, but payloads are untrusted: managers re-validate everything.
+    socket.on("room:create", (p, ack) => respond(ack, () => rooms.create(socket.id, p)));
+    socket.on("room:join", (p, ack) => respond(ack, () => rooms.join(socket.id, p)));
+    socket.on("room:peek", (p, ack) => respond(ack, () => rooms.peek(p)));
+    socket.on("room:leave", () => quietly(() => rooms.leave(socket.id)));
+    socket.on("room:settings", (p, ack) => respond(ack, () => rooms.settings(socket.id, p)));
+    socket.on("room:start", (ack) => respond(ack, () => rooms.start(socket.id)));
+    socket.on("room:end", (ack) => respond(ack, () => rooms.end(socket.id)));
+    socket.on("room:kick", (p, ack) => respond(ack, () => rooms.kick(socket.id, p)));
+    socket.on("room:rename", (p, ack) => respond(ack, () => rooms.rename(socket.id, p)));
+    socket.on("chat:send", (p) => quietly(() => rooms.chat(socket.id, p)));
+    socket.on("game:action", (a, ack) => respond(ack, () => rooms.gameAction(socket.id, a)));
+    socket.on("game:command", (c, ack) => respond(ack, () => rooms.gameCommand(socket.id, c)));
+    socket.on("disconnect", () => quietly(() => rooms.disconnect(socket.id)));
+  });
+
+  return {
+    httpServer,
+    io,
+    rooms,
+    listen: (port) =>
+      new Promise((resolve, reject) => {
+        httpServer.once("error", reject);
+        httpServer.listen(port, () => {
+          const addr = httpServer.address();
+          resolve(typeof addr === "object" && addr ? addr.port : port);
+        });
+      }),
+    close: () =>
+      new Promise((resolve) => {
+        rooms.disposeAll();
+        io.close(() => resolve());
+      }),
+  };
+}

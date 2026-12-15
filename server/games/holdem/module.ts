@@ -1,0 +1,416 @@
+/**
+ * Hold'em GameModule: table management around the pure hand engine.
+ * Owns stacks between hands, seat statuses, the button, turn timers and the
+ * pacing of street deals / runouts. The engine (engine.ts) owns one hand.
+ */
+import { randomInt } from "node:crypto";
+import type { RoomPlayer } from "../../../shared/protocol";
+import {
+  DEFAULT_HOLDEM_SETTINGS,
+  type HoldemAction,
+  type HoldemActionType,
+  type HoldemSettings,
+  type HoldemView,
+  type SeatStatus,
+} from "../../../shared/holdem/types";
+import { GameError, type GameHost, type GameInstance, type GameModule } from "../types";
+import * as engine from "./engine";
+import type { HandState } from "./engine";
+
+/** Pacing delays (ms). Mutable so tests can shrink them. */
+export const timing = {
+  /** Before the first hand, so the client's shuffle animation can play. */
+  firstHand: 2000,
+  /** After an action that closes a betting round, before dealing / settling. */
+  advance: 700,
+  /** Between steps of an all-in runout. */
+  runout: 1400,
+  /** Results display before the next hand. */
+  nextHand: 6000,
+  nextHandUncontested: 3500,
+  /** Time limit for a disconnected actor (also applies when turnSeconds is 0). */
+  disconnectedTurn: 20_000,
+};
+
+const ACTION_TYPES: readonly HoldemActionType[] = ["fold", "check", "call", "bet", "raise"];
+/** Consecutive timeouts before a player is sat out. */
+const MAX_TIMEOUTS = 2;
+
+const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+
+/** Integer from a number or numeric string, else `fallback`. */
+function toInt(v: unknown, fallback: number): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
+  return Number.isFinite(n) ? Math.round(n) : fallback;
+}
+
+export function sanitizeHoldemSettings(input: unknown): HoldemSettings {
+  const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const d = DEFAULT_HOLDEM_SETTINGS;
+  const startingStack = clamp(toInt(o.startingStack, d.startingStack), 100, 1_000_000);
+  const bigBlind = clamp(toInt(o.bigBlind, d.bigBlind), 2, Math.floor(startingStack / 10));
+  const smallBlind = clamp(toInt(o.smallBlind, Math.floor(bigBlind / 2)), 1, bigBlind);
+  const t = toInt(o.turnSeconds, d.turnSeconds);
+  const turnSeconds = t <= 0 ? 0 : clamp(t, 10, 120);
+  const maxPlayers = clamp(toInt(o.maxPlayers, d.maxPlayers), 2, 10);
+  const bool = (v: unknown, def: boolean) => (typeof v === "boolean" ? v : def);
+  return {
+    startingStack,
+    smallBlind,
+    bigBlind,
+    turnSeconds,
+    maxPlayers,
+    beginnerHelp: bool(o.beginnerHelp, d.beginnerHelp),
+    allowRebuy: bool(o.allowRebuy, d.allowRebuy),
+  };
+}
+
+/** Crypto-backed float in [0, 1) for shuffling. */
+const cryptoRng = () => randomInt(0, 2 ** 47) / 2 ** 47;
+
+interface Seat {
+  stack: number;
+  status: SeatStatus;
+  timeouts: number;
+}
+
+class HoldemGame implements GameInstance {
+  private settings: HoldemSettings;
+  private table = new Map<string, Seat>();
+  private connected = new Map<string, boolean>();
+  private hand: HandState | null = null;
+  private phase: HoldemView["phase"] = "idle";
+  private handNo = 0;
+  private prevButtonSeat: number | null = null;
+  private turnDeadline: number | null = null;
+  private nextHandAt: number | null = null;
+  private turnTimer: NodeJS.Timeout | null = null;
+  private stepTimer: NodeJS.Timeout | null = null;
+  private nextHandTimer: NodeJS.Timeout | null = null;
+  private disposed = false;
+
+  constructor(private host: GameHost, settings: HoldemSettings) {
+    this.settings = settings;
+    for (const p of host.players()) {
+      this.table.set(p.id, { stack: settings.startingStack, status: "waiting", timeouts: 0 });
+      this.connected.set(p.id, p.connected);
+    }
+    this.scheduleNextHand(timing.firstHand);
+  }
+
+  /* ---------------- GameInstance ---------------- */
+
+  viewFor(playerId: string): HoldemView {
+    const stacks: Record<string, number> = {};
+    const status: Record<string, SeatStatus> = {};
+    const live = this.hand && this.hand.street !== "complete" ? this.hand : null;
+    for (const [id, seat] of this.table) {
+      const hp = live?.players.find((p) => p.id === id);
+      stacks[id] = hp ? hp.stack : seat.stack;
+      status[id] = seat.status;
+    }
+    return {
+      game: "holdem",
+      settings: this.settings,
+      phase: this.phase,
+      stacks,
+      status,
+      turnDeadline: this.turnDeadline,
+      serverNow: Date.now(),
+      nextHandAt: this.nextHandAt,
+      hand: this.hand ? engine.handView(this.hand, playerId) : null,
+    };
+  }
+
+  handleAction(playerId: string, raw: unknown): void {
+    const action = parseAction(raw);
+    const hand = this.hand;
+    if (!hand || this.phase !== "hand" || hand.toActId !== playerId) throw new GameError("It's not your turn.");
+    engine.applyAction(hand, playerId, action);
+    const seat = this.table.get(playerId);
+    if (seat) seat.timeouts = 0;
+    this.afterAction();
+  }
+
+  handleCommand(playerId: string, cmd: { type: string; [k: string]: unknown }): void {
+    const seat = this.table.get(playerId);
+    if (!seat) throw new GameError("You're not at this table.");
+    const name = this.nameOf(playerId);
+    switch (cmd?.type) {
+      case "sit-out":
+        // Takes effect from the next hand; a hand in progress is played out (timeouts handle absence).
+        if (seat.status === "busted" || seat.status === "sitting-out") return;
+        seat.status = "sitting-out";
+        this.host.systemMessage(`${name} is sitting out.`);
+        break;
+      case "sit-in":
+        if (seat.status === "busted") throw new GameError("You're out of chips.");
+        if (seat.status !== "sitting-out") return;
+        seat.status = "waiting";
+        seat.timeouts = 0;
+        this.host.systemMessage(`${name} is back.`);
+        this.maybeStart();
+        break;
+      case "rebuy":
+        if (!this.settings.allowRebuy) throw new GameError("Rebuys are turned off at this table.");
+        if (seat.status !== "busted") throw new GameError("You can only rebuy when you're out of chips.");
+        seat.stack = this.settings.startingStack;
+        seat.status = "waiting";
+        seat.timeouts = 0;
+        this.host.systemMessage(`${name} rebought for ${seat.stack.toLocaleString("en-US")}.`);
+        this.maybeStart();
+        break;
+      default:
+        throw new GameError("Unknown command.");
+    }
+    this.host.emitState();
+  }
+
+  playerJoined(p: RoomPlayer): void {
+    if (!this.table.has(p.id)) {
+      this.table.set(p.id, { stack: this.settings.startingStack, status: "waiting", timeouts: 0 });
+    }
+    this.connected.set(p.id, p.connected);
+    this.maybeStart();
+    this.host.emitState();
+  }
+
+  playerLeft(playerId: string): void {
+    const hand = this.hand;
+    // Their remaining stack leaves with them; chips already committed stay in the pot.
+    const inLiveHand = hand && hand.street !== "complete" && hand.players.some((p) => p.id === playerId);
+    this.table.delete(playerId);
+    this.connected.delete(playerId);
+    if (inLiveHand) {
+      const wasActor = hand.toActId === playerId;
+      engine.forceFold(hand, playerId);
+      // Only re-run pacing if the fold changed whose turn it is / closed the round.
+      if (wasActor || engine.needsAdvance(hand)) this.afterAction();
+    }
+    this.host.emitState();
+  }
+
+  playerConnection(playerId: string, connected: boolean): void {
+    this.connected.set(playerId, connected);
+    if (connected) {
+      this.maybeStart();
+    } else if (this.hand && this.phase === "hand" && this.hand.toActId === playerId) {
+      // A disconnected actor gets at most `disconnectedTurn` ms.
+      const limit = Date.now() + timing.disconnectedTurn;
+      if (this.turnDeadline === null || this.turnDeadline > limit) this.setTurnTimer(limit);
+    }
+    this.host.emitState();
+  }
+
+  updateSettings(settings: unknown): void {
+    // Already sanitized by the room. Blinds and timer take effect from the next hand / turn.
+    this.settings = settings as HoldemSettings;
+    this.host.emitState();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.clearTimer("turnTimer");
+    this.clearTimer("stepTimer");
+    this.clearTimer("nextHandTimer");
+  }
+
+  /* ---------------- hand lifecycle ---------------- */
+
+  private startNextHand(): void {
+    this.nextHandTimer = null;
+    if (this.disposed) return;
+    const seats = new Map(this.host.players().map((p) => [p.id, p.seat]));
+    const eligible: engine.EnginePlayer[] = [];
+    for (const [id, seat] of this.table) {
+      if (seat.status !== "playing" && seat.status !== "waiting") continue;
+      if (seat.stack <= 0 || !seats.has(id)) continue;
+      if (!this.connected.get(id)) {
+        seat.status = "sitting-out";
+        continue;
+      }
+      eligible.push({ id, seat: seats.get(id)!, stack: seat.stack });
+    }
+
+    if (eligible.length < 2) {
+      if (this.phase !== "idle") this.host.systemMessage("Waiting for more players…");
+      this.phase = "idle";
+      this.hand = null;
+      this.nextHandAt = null;
+      this.turnDeadline = null;
+      this.host.emitState();
+      return;
+    }
+
+    eligible.sort((a, b) => a.seat - b.seat);
+    for (const p of eligible) this.table.get(p.id)!.status = "playing";
+    this.handNo += 1;
+    this.hand = engine.startHand({
+      players: eligible,
+      prevButtonSeat: this.prevButtonSeat,
+      handNo: this.handNo,
+      smallBlind: this.settings.smallBlind,
+      bigBlind: this.settings.bigBlind,
+      rng: cryptoRng,
+    });
+    this.prevButtonSeat = this.hand.buttonSeat;
+    this.phase = "hand";
+    this.nextHandAt = null;
+    this.afterAction();
+  }
+
+  /** Called after any change to the hand: settle, schedule an advance, or start the actor's clock. */
+  private afterAction(): void {
+    const hand = this.hand;
+    if (!hand || this.disposed) return;
+    this.clearTimer("stepTimer");
+    if (hand.street === "complete") {
+      this.finishHand();
+    } else if (engine.needsAdvance(hand)) {
+      this.clearTurn();
+      this.scheduleStep(timing.advance);
+    } else {
+      this.startTurnClock();
+    }
+    this.host.emitState();
+  }
+
+  private scheduleStep(delay: number): void {
+    this.stepTimer = setTimeout(() => this.guard(() => this.step()), delay);
+  }
+
+  /** One engine.advance(), then keep going (runout) or hand control to the next actor. */
+  private step(): void {
+    this.stepTimer = null;
+    const hand = this.hand;
+    if (!hand || this.disposed || hand.street === "complete") return;
+    engine.advance(hand);
+    // (cast: TS narrowed `street` above and doesn't know advance() mutates it)
+    if ((hand.street as string) === "complete") {
+      this.finishHand();
+    } else if (engine.needsAdvance(hand)) {
+      // toActId stays null: all-in runout (or nobody left who can act).
+      this.scheduleStep(timing.runout);
+    } else {
+      this.startTurnClock();
+    }
+    this.host.emitState();
+  }
+
+  private finishHand(): void {
+    const hand = this.hand!;
+    this.clearTurn();
+    const final = engine.stacksOf(hand);
+    for (const p of hand.players) {
+      const seat = this.table.get(p.id);
+      if (!seat) continue; // left mid-hand
+      seat.stack = final[p.id] ?? seat.stack;
+      if (seat.stack <= 0) {
+        seat.stack = 0;
+        seat.status = "busted";
+        this.host.systemMessage(`${this.nameOf(p.id)} is out of chips.`);
+      }
+    }
+    this.phase = "between";
+    const delay = hand.result?.uncontested ? timing.nextHandUncontested : timing.nextHand;
+    this.scheduleNextHand(delay);
+  }
+
+  private scheduleNextHand(delay: number): void {
+    this.clearTimer("nextHandTimer");
+    this.nextHandAt = Date.now() + delay;
+    this.nextHandTimer = setTimeout(() => this.guard(() => this.startNextHand()), delay);
+  }
+
+  /** Re-check an idle table after someone joins, sits in, rebuys or reconnects. */
+  private maybeStart(): void {
+    if (this.phase === "idle" && !this.nextHandTimer && !this.disposed) this.scheduleNextHand(timing.firstHand);
+  }
+
+  /* ---------------- turn timer ---------------- */
+
+  private startTurnClock(): void {
+    const actor = this.hand?.toActId;
+    if (!actor) return this.clearTurn();
+    const now = Date.now();
+    let deadline = this.settings.turnSeconds > 0 ? now + this.settings.turnSeconds * 1000 : null;
+    if (!this.connected.get(actor)) {
+      const limit = now + timing.disconnectedTurn;
+      deadline = deadline === null ? limit : Math.min(deadline, limit);
+    }
+    if (deadline === null) this.clearTurn();
+    else this.setTurnTimer(deadline);
+  }
+
+  private setTurnTimer(deadline: number): void {
+    this.clearTimer("turnTimer");
+    this.turnDeadline = deadline;
+    const actor = this.hand?.toActId;
+    this.turnTimer = setTimeout(
+      () => this.guard(() => this.onTimeout(actor ?? null)),
+      Math.max(0, deadline - Date.now()),
+    );
+  }
+
+  private clearTurn(): void {
+    this.clearTimer("turnTimer");
+    this.turnDeadline = null;
+  }
+
+  private onTimeout(actor: string | null): void {
+    this.turnTimer = null;
+    const hand = this.hand;
+    if (!hand || this.disposed || !actor || hand.toActId !== actor) return;
+    engine.applyAction(hand, actor, engine.timeoutAction(hand, actor));
+    const seat = this.table.get(actor);
+    if (seat) {
+      seat.timeouts += 1;
+      if (seat.timeouts >= MAX_TIMEOUTS && seat.status === "playing") {
+        // Still plays out (folds/checks) this hand; not dealt into the next one.
+        seat.status = "sitting-out";
+        this.host.systemMessage(`${this.nameOf(actor)} is sitting out after timing out.`);
+      }
+    }
+    this.afterAction();
+  }
+
+  /* ---------------- helpers ---------------- */
+
+  private clearTimer(key: "turnTimer" | "stepTimer" | "nextHandTimer"): void {
+    const t = this[key];
+    if (t) clearTimeout(t);
+    this[key] = null;
+  }
+
+  /** Timer callbacks must never throw into the event loop. */
+  private guard(fn: () => void): void {
+    try {
+      fn();
+    } catch (err) {
+      console.error("[holdem] timer error", err);
+    }
+  }
+
+  private nameOf(id: string): string {
+    return this.host.players().find((p) => p.id === id)?.name ?? "A player";
+  }
+}
+
+function parseAction(raw: unknown): HoldemAction {
+  if (!raw || typeof raw !== "object") throw new GameError("Invalid action.");
+  const { type, amount } = raw as Record<string, unknown>;
+  if (typeof type !== "string" || !ACTION_TYPES.includes(type as HoldemActionType)) throw new GameError("Invalid action.");
+  if (amount === undefined || amount === null) return { type: type as HoldemActionType };
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) throw new GameError("Invalid amount.");
+  return { type: type as HoldemActionType, amount: Math.floor(amount) };
+}
+
+export const holdemModule: GameModule<HoldemSettings> = {
+  id: "holdem",
+  minPlayers: 2,
+  maxPlayers: 10,
+  defaultSettings: DEFAULT_HOLDEM_SETTINGS,
+  sanitizeSettings: sanitizeHoldemSettings,
+  seatsFor: (s) => s.maxPlayers,
+  create: (host, settings) => new HoldemGame(host, settings),
+};

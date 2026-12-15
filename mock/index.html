@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Deckhouse — mock</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,300..700,0..100;1,9..144,300..700,0..100&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="helpers-on">
+  <!-- ============ SVG sprite ============ -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="s-s" viewBox="0 0 100 100"><path fill="currentColor" d="M50 3C62 22 95 38 95 62c0 15-11 24-23 24-9 0-16-5-19-11 1 10 5 17 13 22H34c8-5 12-12 13-22-3 6-10 11-19 11C16 86 5 77 5 62 5 38 38 22 50 3z"/></symbol>
+      <symbol id="s-h" viewBox="0 0 100 100"><path fill="currentColor" d="M50 93C22 72 4 55 4 32 4 16 16 5 30 5c10 0 17 6 20 14 3-8 10-14 20-14 14 0 26 11 26 27 0 23-18 40-46 61z"/></symbol>
+      <symbol id="s-d" viewBox="0 0 100 100"><path fill="currentColor" d="M50 2Q70 30 90 50 70 70 50 98 30 70 10 50 30 30 50 2z"/></symbol>
+      <symbol id="s-c" viewBox="0 0 100 100"><g fill="currentColor"><circle cx="50" cy="28" r="21"/><circle cx="26" cy="58" r="21"/><circle cx="74" cy="58" r="21"/><path d="M44 44h12v14c0 18 5 28 14 38H30c9-10 14-20 14-38z"/></g></symbol>
+
+      <symbol id="i-logo" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c3 4.6 8.5 7.3 8.5 12a4.5 4.5 0 0 1-7.6 3.2c.3 1.8 1 3 2.4 3.8H8.7c1.4-.8 2.1-2 2.4-3.8A4.5 4.5 0 0 1 3.5 14C3.5 9.3 9 6.6 12 2z"/><circle cx="12" cy="13" r="1.4" fill="#0b0f16"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
+      <symbol id="i-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></g></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></g></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2z"/><path d="M4 20a2 2 0 0 0 2 1h13v-3"/><path d="M9 8h6"/></g></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></g></symbol>
+      <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 10h.1a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1z"/></g></symbol>
+      <symbol id="i-leave" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/></g></symbol>
+      <symbol id="i-panel" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></g></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l1.8 5.6L19.5 9l-5.7 1.6L12 16l-1.8-5.4L4.5 9l5.7-1.4zM18.5 14l.9 2.6 2.6.9-2.6.9-.9 2.6-.9-2.6-2.6-.9 2.6-.9z"/></symbol>
+      <symbol id="i-crown" viewBox="0 0 24 24"><path fill="currentColor" d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 11H5z"/></symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+      <symbol id="chip-art" viewBox="0 0 100 100">
+        <circle cx="50" cy="50" r="48" fill="#141a24"/>
+        <circle cx="50" cy="50" r="48" fill="none" stroke="#e0b062" stroke-width="10" stroke-dasharray="14 11.13"/>
+        <circle cx="50" cy="50" r="33" fill="#0d121a" stroke="rgba(224,176,98,.55)" stroke-width="1.2"/>
+        <circle cx="50" cy="50" r="28" fill="none" stroke="rgba(224,176,98,.3)" stroke-width=".8" stroke-dasharray="2 3"/>
+        <use href="#s-s" x="36" y="35" width="28" height="28" color="#e0b062"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <div class="ambient"></div>
+
+  <!-- ===================== HOME ===================== -->
+  <section class="screen" id="screen-home" aria-label="Home">
+    <header class="topbar">
+      <div class="brand"><svg><use href="#i-logo"/></svg>Deck<em>house</em></div>
+      <nav class="topnav">
+        <a href="#" class="is-on">Play</a>
+        <a href="#" data-open="ranks">Learn poker</a>
+        <a href="#">Games</a>
+      </nav>
+      <div class="spacer"></div>
+      <div class="me-chip">
+        <div class="avatar" style="--a1:#c9953f;--a2:#6b4a1d">YO</div>
+        <div class="who"><b>You</b><small>Tap to change name</small></div>
+      </div>
+    </header>
+
+    <main class="home">
+      <div class="hero">
+        <div>
+          <span class="eyebrow">Private tables · Up to 10 players</span>
+          <h1>Pull up<br/>a chair. <em>We'll&nbsp;deal.</em></h1>
+          <p class="lede">Start a card table in seconds and send your friends one link. New to poker? The table explains your hand and every choice as you play.</p>
+          <div class="hero-actions">
+            <button class="btn gold lg" data-go="create">Create a table <svg><use href="#i-arrow"/></svg></button>
+            <form class="join-box" onsubmit="event.preventDefault(); Mock.go('lobby')">
+              <label for="joincode">Code</label>
+              <input id="joincode" maxlength="6" placeholder="K7Q2XP" autocomplete="off" spellcheck="false" />
+              <button class="btn sm" type="submit">Join</button>
+            </form>
+          </div>
+          <div class="hero-meta">
+            <div><b>2–10</b>players per table</div>
+            <div><b>No sign-up</b>just a name</div>
+            <div><b>Free</b>play-money chips</div>
+          </div>
+        </div>
+        <div class="hero-art" id="heroArt">
+          <div class="orbit"></div>
+          <div class="orbit o2"></div>
+          <div class="float c1" data-depth="18"></div>
+          <div class="float c2" data-depth="30"></div>
+          <div class="float c3" data-depth="22"></div>
+          <svg class="chip-big float" data-depth="40"><use href="#chip-art"/></svg>
+          <svg class="chip-big b2 float" data-depth="12"><use href="#chip-art"/></svg>
+        </div>
+      </div>
+
+      <div class="shelf-head">
+        <div><span class="eyebrow">The card room</span><h2>Pick a game</h2></div>
+      </div>
+      <div class="shelf">
+        <button class="game-tile featured" data-go="create">
+          <span class="eyebrow" style="color:var(--muted)">Poker</span>
+          <h3>Texas Hold'em</h3>
+          <p>Two cards each, five shared on the table. Make the best five-card hand or make everyone else fold.</p>
+          <div class="tags"><span class="tag live">Ready to play</span><span class="tag">2–10 players</span></div>
+          <div class="tile-art" data-cards="Kh,Qh,Jh"></div>
+        </button>
+        <div class="game-tile soon">
+          <span class="eyebrow" style="color:var(--muted)">Shedding</span>
+          <h3>Bluff</h3>
+          <p>Play cards face-down and call your rank. Lie with confidence, and call out the liars.</p>
+          <div class="tags"><span class="tag">Coming soon</span><span class="tag">3–10 players</span></div>
+          <div class="tile-art" data-cards="9c,9d,9s"></div>
+        </div>
+        <div class="game-tile soon">
+          <span class="eyebrow" style="color:var(--muted)">Melding</span>
+          <h3>Joker Rummy</h3>
+          <p>Build sets and runs, and use jokers as wild cards. First to meld their whole hand wins.</p>
+          <div class="tags"><span class="tag">Coming soon</span><span class="tag">2–6 players</span></div>
+          <div class="tile-art" data-cards="5s,6s,7s"></div>
+        </div>
+      </div>
+
+      <div class="learn-strip">
+        <div class="learn-step"><span class="n">i.</span><h4>Create a table</h4><p>Choose your blinds and starting chips. Beginner help is on by default.</p></div>
+        <div class="learn-step"><span class="n">ii.</span><h4>Share the code</h4><p>Friends open your link or type the six-letter code. Nobody needs an account.</p></div>
+        <div class="learn-step"><span class="n">iii.</span><h4>Learn while playing</h4><p>See your hand's name, how strong it is, and what each button does.</p></div>
+      </div>
+    </main>
+  </section>
+
+  <!-- ===================== CREATE ===================== -->
+  <section class="screen" id="screen-create" aria-label="Create table">
+    <div class="sheet-wrap">
+      <div class="sheet">
+        <aside class="sheet-side">
+          <div class="brand"><svg><use href="#i-logo"/></svg>Deck<em>house</em></div>
+          <h2 style="margin-top:40px">Set the<br/>table.</h2>
+          <p>Choose these once. As host, you can change them between hands.</p>
+          <div class="preview-cards" data-cards="As,Kd"></div>
+        </aside>
+        <div class="sheet-main">
+          <div class="field">
+            <div class="lbl"><b>Game</b><small>More games coming soon</small></div>
+            <div class="game-pick">
+              <button class="is-on"><b>Texas Hold'em</b><small>No-limit</small></button>
+              <button disabled><b>Bluff</b><small>Soon</small></button>
+              <button disabled><b>Joker Rummy</b><small>Soon</small></button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="lbl"><b>Your name at the table</b></div>
+            <input class="text-input" value="You" maxlength="16" />
+          </div>
+          <div class="field">
+            <div class="lbl"><b>Starting chips</b><small>Everyone starts with the same amount</small></div>
+            <div class="seg" data-seg>
+              <button>1,000</button><button class="is-on">2,000</button><button>5,000</button><button>10,000</button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="lbl"><b>Blinds</b><small>Forced bets that start each hand</small></div>
+            <div class="seg" data-seg>
+              <button>5 / 10<small>Slow</small></button><button class="is-on">10 / 20<small>Standard</small></button><button>25 / 50<small>Fast</small></button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="lbl"><b>Time to act</b><small>Players who run out of time check, or fold if they can't</small></div>
+            <div class="seg" data-seg>
+              <button>15s</button><button class="is-on">30s</button><button>60s</button><button>No limit</button>
+            </div>
+          </div>
+          <div class="field">
+            <div class="lbl"><b>Seats</b><small>Maximum players</small></div>
+            <div class="range"><input type="range" min="2" max="10" value="10" id="seatRange" /><output id="seatOut">10</output></div>
+          </div>
+          <div class="toggle-row">
+            <div><b>Beginner help</b><small>Shows your hand's name, how strong it is, and tips on each button. Every player can turn it off for themselves.</small></div>
+            <button class="switch" role="switch" aria-checked="true" aria-label="Beginner help"></button>
+          </div>
+          <div class="sheet-foot">
+            <button class="btn ghost" data-go="home">Cancel</button>
+            <button class="btn gold" data-go="lobby">Create table &amp; get link <svg><use href="#i-arrow"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== LOBBY ===================== -->
+  <section class="screen" id="screen-lobby" aria-label="Lobby">
+    <header class="topbar">
+      <div class="brand"><svg><use href="#i-logo"/></svg>Deck<em>house</em></div>
+      <div class="spacer"></div>
+      <button class="btn ghost sm" data-open="ranks"><svg><use href="#i-book"/></svg>How to play</button>
+      <button class="btn ghost sm" data-go="home"><svg><use href="#i-leave"/></svg>Leave</button>
+    </header>
+    <div class="lobby">
+      <div class="panel">
+        <h3>Invite friends</h3>
+        <div class="invite-code" aria-label="Table code K7Q2XP"><span>K</span><span>7</span><span>Q</span><span>2</span><span>X</span><span>P</span></div>
+        <p class="host-note" style="margin:0">Friends can type this code on the home page.</p>
+        <div class="invite-link"><svg width="14" height="14"><use href="#i-link"/></svg><span>deckhouse.onrender.com/t/K7Q2XP</span><button class="btn sm" data-copy>Copy</button></div>
+        <div class="share-row">
+          <button class="btn sm"><svg><use href="#i-share"/></svg>Share</button>
+          <button class="btn sm" data-copy><svg><use href="#i-copy"/></svg>Copy code</button>
+        </div>
+        <div class="rule-summary">
+          <div><span>Game</span>Texas Hold'em · No-limit</div>
+          <div><span>Starting chips</span>2,000</div>
+          <div><span>Blinds</span>10 / 20</div>
+          <div><span>Time to act</span>30 seconds</div>
+          <div><span>Beginner help</span>On</div>
+        </div>
+        <div class="grow"></div>
+        <button class="btn sm ghost" style="align-self:flex-start;margin-top:16px" data-go="create"><svg><use href="#i-gear"/></svg>Edit settings</button>
+      </div>
+
+      <div class="lobby-stage">
+        <div class="stage-head">
+          <span class="eyebrow">Waiting room</span>
+          <h2>Friday night table</h2>
+          <p><span id="lobbyCount">4</span> of 10 seats taken<span class="waiting-dots"><i></i><i></i><i></i></span></p>
+        </div>
+        <div class="table-wrap" id="lobbyTable">
+          <div class="felt"><div class="felt-mark">Deckhouse</div></div>
+        </div>
+        <div class="stage-foot">
+          <button class="btn gold lg" data-go="table" data-shuffle>Deal first hand <svg><use href="#i-arrow"/></svg></button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>At the table · <span id="lobbyCount2">4</span></h3>
+        <ul class="plist" id="lobbyList"></ul>
+        <div class="grow"></div>
+        <p class="host-note">You're the host. You can start once two or more players are seated. Anyone who joins later gets a seat at the next hand.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== TABLE ===================== -->
+  <section class="screen" id="screen-table" aria-label="Poker table">
+    <div class="game" id="game">
+      <header class="gbar">
+        <div class="brand"><svg><use href="#i-logo"/></svg>Deck<em>house</em></div>
+        <span class="div"></span>
+        <div class="room-chip">Table <b>K7Q2XP</b><button data-copy>Invite</button></div>
+        <div class="blind-info"><span>Blinds <b>10/20</b></span><span>Hand <b>#14</b></span></div>
+        <div class="spacer"></div>
+        <button class="icon-btn" title="Hand rankings" data-open="ranks"><svg><use href="#i-book"/></svg></button>
+        <button class="icon-btn" title="Sound"><svg><use href="#i-sound"/></svg></button>
+        <button class="icon-btn" title="Show or hide side panel" id="railToggle"><svg><use href="#i-panel"/></svg></button>
+        <button class="icon-btn" title="Leave table" data-go="home"><svg><use href="#i-leave"/></svg></button>
+      </header>
+
+      <div class="stage">
+        <div class="table-wrap" id="table">
+          <div class="felt"><div class="felt-mark">Deckhouse</div></div>
+          <div class="pot" id="pot"><span class="stack"><i class="chip" style="top:4px"></i><i class="chip k" style="top:0"></i></span>Pot <b id="potAmt">0</b></div>
+          <div class="board" id="board"></div>
+          <div class="street-label" id="street">Pre-flop</div>
+        </div>
+
+      </div>
+
+      <div class="dock">
+        <div class="my-hand">
+          <div class="my-cards" id="myCards"></div>
+          <div class="coach">
+            <span class="now">Your best hand</span>
+            <div class="hand-name" id="handName">—</div>
+            <div class="hand-sub" id="handSub">Cards are on their way.</div>
+            <div class="ladder" id="ladder" title="Where your hand ranks among the 10 poker hands"></div>
+            <div class="links"><button class="link-btn" data-open="ranks"><svg><use href="#i-book"/></svg>Which hands win?</button></div>
+          </div>
+        </div>
+
+        <div class="result" id="result" aria-live="polite"></div>
+        <div class="actions idle" id="actions">
+          <div class="waiting-msg" id="waitingMsg">Waiting for <b id="waitingWho">&nbsp;</b><span class="waiting-dots"><i></i><i></i><i></i></span></div>
+          <div class="sizing" id="sizing">
+            <button class="preset" data-frac="min">Min</button>
+            <button class="preset" data-frac="0.5">½ Pot</button>
+            <button class="preset" data-frac="0.75">¾ Pot</button>
+            <button class="preset" data-frac="1">Pot</button>
+            <input type="range" id="betRange" min="40" max="1980" step="10" value="40" aria-label="Raise amount" />
+            <input class="amt" id="betAmt" value="40" inputmode="numeric" aria-label="Raise amount" />
+          </div>
+          <div class="act-row">
+            <button class="act fold" data-act="fold"><kbd>F</kbd>Fold<span class="tip"><b>Fold</b>Give up this hand. You lose nothing more, but you can't win the pot.</span></button>
+            <button class="act call" data-act="call" id="callBtn"><kbd>C</kbd><span id="callLbl">Check</span><span class="tip" id="callTip"><b>Check</b>Pass for free. Nobody has bet yet, so you stay in without adding chips.</span></button>
+            <button class="act raise" data-act="raise" id="raiseBtn"><kbd>R</kbd><span id="raiseLbl">Raise to 40</span><span class="tip"><b>Raise</b>Put in more than the current bet. Everyone else must match it or fold.</span></button>
+          </div>
+        </div>
+
+        <div class="odds">
+          <div class="coach-pop" id="coachPop" hidden>
+          <span class="ic"><svg><use href="#i-spark"/></svg></span>
+          <span id="coachText"></span>
+          <button aria-label="Dismiss tip" onclick="this.parentElement.hidden=true"><svg width="14" height="14"><use href="#i-close"/></svg></button>
+        </div>
+          <div class="odds-card" id="oddsCard">
+            <div class="row"><span>To call</span><b id="oCall">0</b></div>
+            <div class="row"><span>Pot after you call</span><b id="oPot">0</b></div>
+            <div class="meter"><i id="oMeter" style="--v:0%"></i></div>
+            <p id="oText">No bet to face. Checking is free.</p>
+          </div>
+        </div>
+      </div>
+
+      <aside class="rail">
+        <div class="rail-tabs" role="tablist">
+          <button class="is-on" data-tab="log">Hand log</button>
+          <button data-tab="chat">Chat<span class="dot"></span></button>
+          <button data-tab="hands">Hands</button>
+        </div>
+        <div class="rail-body is-on" data-body="log"><ul class="log" id="log"></ul></div>
+        <div class="rail-body" data-body="chat">
+          <div class="chat">
+            <div class="chat-list" id="chatList">
+              <div class="msg"><div class="avatar" style="--a1:#b0577a;--a2:#4f1f35">MI</div><div class="bubble"><small>Mira</small>who brought the snacks</div></div>
+              <div class="msg"><div class="avatar" style="--a1:#4f7fb8;--a2:#1f3554">KA</div><div class="bubble"><small>Kabir</small>new here, go easy pls 😅</div></div>
+              <div class="msg me"><div class="avatar" style="--a1:#c9953f;--a2:#6b4a1d">YO</div><div class="bubble">the helper tells you what you've got, it's great</div></div>
+            </div>
+            <div class="reacts"><button>Nice hand</button><button>GG</button><button>🔥</button><button>😂</button></div>
+            <form class="chat-input" onsubmit="event.preventDefault(); Mock.chat(this)"><input placeholder="Say something…" /><button class="icon-btn" type="submit" aria-label="Send"><svg><use href="#i-send"/></svg></button></form>
+          </div>
+        </div>
+        <div class="rail-body" data-body="hands"><div class="rank-list" id="rankList"></div></div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ===================== OVERLAYS ===================== -->
+  <div class="overlay" id="ov-ranks" role="dialog" aria-modal="true" aria-label="Poker hand rankings">
+    <div class="modal">
+      <div class="modal-head">
+        <div><span class="eyebrow">Learn</span><h2>Which hands win</h2><p>Make the best five-card hand from your 2 cards and the 5 shared cards. A higher hand on this list always wins. Suits never break ties.</p></div>
+        <button class="icon-btn" data-close aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      </div>
+      <div class="ranks-grid" id="ranksGrid"></div>
+      <div class="glossary">
+        <div><b>Blinds</b>Two forced bets that start each hand, so there is always something to win.</div>
+        <div><b>Dealer button</b>Marks the dealer. It moves one seat left every hand, and so do the blinds.</div>
+        <div><b>Flop, turn, river</b>The shared cards: 3 cards, then 1, then 1, with a round of betting after each.</div>
+        <div><b>Kicker</b>Your highest card outside the hand itself. It decides ties: a pair of Kings with an Ace beats a pair of Kings with a Queen.</div>
+        <div><b>All-in</b>Betting every chip you have. If others bet more, you can only win the part you matched.</div>
+        <div><b>Pot odds</b>How much you must call compared to the size of the pot. Cheap calls into big pots are easier to make.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="shuffle" id="shuffle">
+    <div>
+      <div class="rig">
+        <svg class="track" viewBox="0 0 300 300" aria-hidden="true">
+          <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(255,255,255,.05)"/>
+          <circle cx="150" cy="150" r="140" fill="none" stroke="#e0b062" stroke-width="1.5" stroke-dasharray="120 760" stroke-linecap="round"/>
+          <circle cx="150" cy="150" r="118" fill="none" stroke="rgba(224,176,98,.18)" stroke-dasharray="1 6"/>
+        </svg>
+        <div class="deck" id="deckRig"></div>
+      </div>
+      <div class="label"><span id="shuffleLbl">Shuffling the deck</span><small>Hand #14 · you're in seat 1</small></div>
+    </div>
+  </div>
+
+  <nav class="mocknav" id="mocknav" aria-label="Mock navigator">
+    <span>Mock</span>
+    <button data-go="home">Home</button>
+    <button data-go="create">Create</button>
+    <button data-go="lobby">Lobby</button>
+    <button data-go="table">Table</button>
+    <button data-open="ranks">Rankings</button>
+    <button id="replay">▶ Replay hand</button>
+  </nav>
+
+  <script src="js/faces.js"></script>
+  <script src="js/cards.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

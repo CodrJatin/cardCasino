@@ -1,0 +1,596 @@
+/**
+ * Rooms: lobby/seat management, host rules, chat and game hosting.
+ * Transport-agnostic: everything goes out through a `Transport` keyed by
+ * socket id, and every entry point takes the caller's socket id plus an
+ * untrusted payload. Methods throw RoomError / GameError / EngineError for
+ * user-facing failures; the socket layer turns those into acks.
+ */
+import { randomInt, randomUUID } from "node:crypto";
+import {
+  CODE_ALPHABET,
+  CODE_LENGTH,
+  MAX_CHAT,
+  MAX_NAME,
+  type ChatMessage,
+  type GameId,
+  type JoinResult,
+  type RoomPlayer,
+  type RoomView,
+  type ServerToClient,
+} from "../shared/protocol";
+import { GameError, type GameHost, type GameInstance, type GameModule } from "./games/types";
+import { EngineError } from "./games/holdem/engine";
+import { getModule } from "./games/registry";
+
+/** A user-facing error (message is shown to the player). */
+export class RoomError extends Error {}
+
+/** Message to show the client for an error thrown by a handler. */
+export function userMessage(err: unknown): string | null {
+  if (err instanceof RoomError || err instanceof GameError || err instanceof EngineError) return err.message;
+  return null;
+}
+
+export interface Transport {
+  emit<E extends keyof ServerToClient>(socketId: string, event: E, ...args: Parameters<ServerToClient[E]>): void;
+  /** Force-close a socket (used when a seat is reclaimed from another tab). */
+  disconnect(socketId: string): void;
+}
+
+export interface RoomTiming {
+  /** Disconnected players are removed from a lobby after this. */
+  lobbyGraceMs: number;
+  /** ...and from a running game after this. */
+  playingGraceMs: number;
+  /** A room with nobody connected is deleted after this. */
+  idleRoomMs: number;
+  chatWindowMs: number;
+  chatMaxPerWindow: number;
+}
+
+export const DEFAULT_ROOM_TIMING: RoomTiming = {
+  lobbyGraceMs: 60_000,
+  playingGraceMs: 10 * 60_000,
+  idleRoomMs: 30 * 60_000,
+  chatWindowMs: 5_000,
+  chatMaxPerWindow: 5,
+};
+
+const CHAT_HISTORY = 60;
+const MAX_TABLE_NAME = 32;
+const AVATARS = 12;
+const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g;
+
+/* ---------------- input helpers ---------------- */
+
+const asObj = (p: unknown): Record<string, unknown> => (p && typeof p === "object" ? (p as Record<string, unknown>) : {});
+
+function cleanText(v: unknown, max: number): string {
+  if (typeof v !== "string") return "";
+  return v.slice(0, max * 4).replace(CONTROL_CHARS, "").replace(/\s+/g, " ").trim().slice(0, max).trim();
+}
+
+export function sanitizeName(v: unknown): string {
+  return cleanText(v, MAX_NAME) || "Player";
+}
+
+function normalizeCode(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const code = v.trim().toUpperCase();
+  if (code.length !== CODE_LENGTH) return null;
+  for (const ch of code) if (!CODE_ALPHABET.includes(ch)) return null;
+  return code;
+}
+
+/* ---------------- Room ---------------- */
+
+interface Member {
+  id: string;
+  token: string;
+  name: string;
+  seat: number;
+  avatar: number;
+  connected: boolean;
+  socketId: string | null;
+  /** Monotonic join order, for host transfer. */
+  order: number;
+  disconnectedAt: number | null;
+  removalTimer: NodeJS.Timeout | null;
+  chatTimes: number[];
+}
+
+export class Room {
+  readonly members = new Map<string, Member>();
+  hostId = "";
+  status: RoomView["status"] = "lobby";
+  chat: ChatMessage[] = [];
+  game: GameInstance | null = null;
+  private chatSeq = 0;
+  private joinSeq = 0;
+  private idleTimer: NodeJS.Timeout | null = null;
+
+  constructor(
+    readonly code: string,
+    readonly module: GameModule<unknown>,
+    public settings: unknown,
+    public tableName: string,
+    private mgr: RoomManager,
+  ) {}
+
+  get gameId(): GameId {
+    return this.module.id;
+  }
+
+  get maxPlayers(): number {
+    return this.module.seatsFor(this.settings);
+  }
+
+  /* ----- views & broadcasting ----- */
+
+  roomPlayers(): RoomPlayer[] {
+    return [...this.members.values()]
+      .sort((a, b) => a.seat - b.seat)
+      .map((m) => ({ id: m.id, name: m.name, seat: m.seat, avatar: m.avatar, isHost: m.id === this.hostId, connected: m.connected }));
+  }
+
+  view(): RoomView {
+    return {
+      code: this.code,
+      gameId: this.gameId,
+      tableName: this.tableName,
+      hostId: this.hostId,
+      settings: this.settings,
+      maxPlayers: this.maxPlayers,
+      players: this.roomPlayers(),
+      status: this.status,
+      chat: this.chat,
+    };
+  }
+
+  broadcast(): void {
+    const view = this.view();
+    for (const m of this.members.values()) if (m.socketId) this.mgr.transport.emit(m.socketId, "room:state", view);
+  }
+
+  /** Personalised game views: each player only ever gets viewFor(themselves). */
+  emitGameState(): void {
+    if (!this.game) return;
+    for (const m of this.members.values()) this.sendGameState(m);
+  }
+
+  sendGameState(m: Member): void {
+    if (!this.game || !m.socketId) return;
+    try {
+      this.mgr.transport.emit(m.socketId, "game:state", this.game.viewFor(m.id));
+    } catch (err) {
+      console.error(`[room ${this.code}] viewFor failed`, err);
+    }
+  }
+
+  private pushChat(msg: Omit<ChatMessage, "id" | "ts">): void {
+    const full: ChatMessage = { id: ++this.chatSeq, ts: Date.now(), ...msg };
+    this.chat.push(full);
+    if (this.chat.length > CHAT_HISTORY) this.chat.splice(0, this.chat.length - CHAT_HISTORY);
+    for (const m of this.members.values()) if (m.socketId) this.mgr.transport.emit(m.socketId, "chat:message", full);
+  }
+
+  system(text: string): void {
+    this.pushChat({ kind: "system", text });
+  }
+
+  /** The GameHost handed to the running game. */
+  readonly gameHost: GameHost = {
+    players: () => this.roomPlayers(),
+    emitState: () => this.emitGameState(),
+    systemMessage: (text) => this.system(text),
+  };
+
+  /* ----- membership ----- */
+
+  member(id: string): Member | undefined {
+    return this.members.get(id);
+  }
+
+  /** Dedupe a name within the room by appending " 2", " 3", … (fits MAX_NAME). */
+  uniqueName(name: string, exceptId?: string): string {
+    const taken = new Set([...this.members.values()].filter((m) => m.id !== exceptId).map((m) => m.name.toLowerCase()));
+    if (!taken.has(name.toLowerCase())) return name;
+    for (let n = 2; ; n++) {
+      const suffix = ` ${n}`;
+      const candidate = name.slice(0, MAX_NAME - suffix.length).trimEnd() + suffix;
+      if (!taken.has(candidate.toLowerCase())) return candidate;
+    }
+  }
+
+  addMember(rawName: unknown, socketId: string): Member {
+    if (this.members.size >= this.maxPlayers) throw new RoomError("This table is full.");
+    const usedSeats = new Set([...this.members.values()].map((m) => m.seat));
+    let seat = 0;
+    while (usedSeats.has(seat)) seat++;
+    const usedAvatars = new Set([...this.members.values()].map((m) => m.avatar));
+    const free = Array.from({ length: AVATARS }, (_, i) => i).filter((i) => !usedAvatars.has(i));
+    const avatar = free.length ? free[randomInt(free.length)] : randomInt(AVATARS);
+
+    const m: Member = {
+      id: randomUUID(),
+      token: randomUUID(),
+      name: this.uniqueName(sanitizeName(rawName)),
+      seat,
+      avatar,
+      connected: true,
+      socketId,
+      order: ++this.joinSeq,
+      disconnectedAt: null,
+      removalTimer: null,
+      chatTimes: [],
+    };
+    this.members.set(m.id, m);
+    if (!this.hostId) this.hostId = m.id;
+    this.clearIdle();
+    this.system(`${m.name} joined the table.`);
+    // Mid-game join: the game deals them in from the next hand.
+    if (this.game) this.game.playerJoined(this.roomPlayers().find((p) => p.id === m.id)!);
+    this.broadcast();
+    this.emitGameState();
+    return m;
+  }
+
+  /** Remove a member now. `reason` only affects the chat line. */
+  removeMember(id: string, reason: "left" | "kicked" | "timeout"): void {
+    const m = this.members.get(id);
+    if (!m) return;
+    // Let the game fold them out while they are still listed as a room player.
+    if (this.game) {
+      try {
+        this.game.playerLeft(id);
+      } catch (err) {
+        console.error(`[room ${this.code}] playerLeft failed`, err);
+      }
+    }
+    if (m.removalTimer) clearTimeout(m.removalTimer);
+    if (m.socketId) this.mgr.unbind(m.socketId);
+    this.members.delete(id);
+
+    if (this.members.size === 0) {
+      this.mgr.deleteRoom(this.code);
+      return;
+    }
+    this.system(reason === "kicked" ? `${m.name} was removed by the host.` : `${m.name} left the table.`);
+    if (this.hostId === id) this.transferHost();
+    this.checkIdle();
+    this.broadcast();
+    this.emitGameState();
+  }
+
+  /** Host goes to the longest-present connected player (or longest-present overall). */
+  private transferHost(): void {
+    const byOrder = [...this.members.values()].sort((a, b) => a.order - b.order);
+    const next = byOrder.find((m) => m.connected) ?? byOrder[0];
+    if (!next) return;
+    this.hostId = next.id;
+    this.system(`${next.name} is now the host.`);
+  }
+
+  /** Bind a (re)connecting socket to an existing member. */
+  reclaim(m: Member, socketId: string): void {
+    if (m.socketId && m.socketId !== socketId) {
+      const old = m.socketId;
+      this.mgr.unbind(old);
+      this.mgr.transport.disconnect(old);
+    }
+    const wasConnected = m.connected;
+    m.socketId = socketId;
+    m.connected = true;
+    m.disconnectedAt = null;
+    if (m.removalTimer) clearTimeout(m.removalTimer);
+    m.removalTimer = null;
+    this.clearIdle();
+    if (!wasConnected && this.game) this.game.playerConnection(m.id, true);
+    this.broadcast();
+    this.sendGameState(m);
+  }
+
+  disconnected(m: Member): void {
+    m.connected = false;
+    m.socketId = null;
+    m.disconnectedAt = Date.now();
+    this.scheduleRemoval(m);
+    if (this.game) this.game.playerConnection(m.id, false);
+    this.checkIdle();
+    this.broadcast();
+  }
+
+  /** Lobby: remove after a short grace. Playing: keep for playingGraceMs (game handles absence). */
+  private scheduleRemoval(m: Member): void {
+    if (m.removalTimer) clearTimeout(m.removalTimer);
+    const t = this.mgr.timing;
+    const since = Date.now() - (m.disconnectedAt ?? Date.now());
+    const wait = this.status === "lobby" ? t.lobbyGraceMs : Math.max(0, t.playingGraceMs - since);
+    m.removalTimer = setTimeout(() => {
+      m.removalTimer = null;
+      if (m.connected || !this.members.has(m.id)) return;
+      const gone = Date.now() - (m.disconnectedAt ?? 0);
+      if (this.status === "lobby" || gone >= t.playingGraceMs) this.removeMember(m.id, "timeout");
+      else this.scheduleRemoval(m);
+    }, wait);
+  }
+
+  private checkIdle(): void {
+    const anyone = [...this.members.values()].some((m) => m.connected);
+    if (anyone) return this.clearIdle();
+    if (!this.idleTimer) this.idleTimer = setTimeout(() => this.mgr.deleteRoom(this.code), this.mgr.timing.idleRoomMs);
+  }
+
+  private clearIdle(): void {
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = null;
+  }
+
+  /* ----- host actions ----- */
+
+  requireHost(id: string): void {
+    if (id !== this.hostId) throw new RoomError("Only the host can do that.");
+  }
+
+  updateSettings(byId: string, p: Record<string, unknown>): void {
+    this.requireHost(byId);
+    const next = this.module.sanitizeSettings(p.settings);
+    const seats = this.module.seatsFor(next);
+    if (seats < this.members.size) throw new RoomError(`There are already ${this.members.size} players at the table.`);
+    if (p.tableName !== undefined) {
+      const name = cleanText(p.tableName, MAX_TABLE_NAME);
+      if (name) this.tableName = name;
+    }
+    this.settings = next;
+    this.compactSeats(seats);
+    if (this.game) this.game.updateSettings(next);
+    this.broadcast();
+  }
+
+  /** After shrinking the table, move anyone sitting beyond the last seat into a free one. */
+  private compactSeats(seats: number): void {
+    const used = new Set([...this.members.values()].map((m) => m.seat));
+    for (const m of this.members.values()) {
+      if (m.seat < seats) continue;
+      let s = 0;
+      while (used.has(s)) s++;
+      used.delete(m.seat);
+      used.add(s);
+      m.seat = s;
+    }
+  }
+
+  start(byId: string): void {
+    this.requireHost(byId);
+    if (this.status === "playing") throw new RoomError("The game has already started.");
+    if (this.members.size < this.module.minPlayers) throw new RoomError(`You need at least ${this.module.minPlayers} players to start.`);
+    this.game = this.module.create(this.gameHost, this.settings);
+    this.status = "playing";
+    this.system("The game has started.");
+    this.broadcast();
+    this.emitGameState();
+  }
+
+  end(byId: string): void {
+    this.requireHost(byId);
+    if (this.status !== "playing") throw new RoomError("No game is running.");
+    this.game?.dispose();
+    this.game = null;
+    this.status = "lobby";
+    this.system("The host ended the game.");
+    // Disconnected players now fall under the (shorter) lobby grace period.
+    for (const m of this.members.values()) if (!m.connected) this.scheduleRemoval(m);
+    this.broadcast();
+  }
+
+  kick(byId: string, p: Record<string, unknown>): void {
+    this.requireHost(byId);
+    const target = typeof p.playerId === "string" ? this.members.get(p.playerId) : undefined;
+    if (!target) throw new RoomError("That player isn't at the table.");
+    if (target.id === byId) throw new RoomError("You can't remove yourself.");
+    if (target.socketId) this.mgr.transport.emit(target.socketId, "room:kicked", { reason: "The host removed you from the table." });
+    this.removeMember(target.id, "kicked");
+  }
+
+  rename(byId: string, p: Record<string, unknown>): void {
+    const m = this.members.get(byId)!;
+    const name = this.uniqueName(sanitizeName(p.name), m.id);
+    if (name === m.name) return;
+    const old = m.name;
+    m.name = name;
+    this.system(`${old} is now ${name}.`);
+    this.broadcast();
+  }
+
+  sendChat(byId: string, p: Record<string, unknown>): void {
+    const m = this.members.get(byId);
+    if (!m) return;
+    const text = cleanText(p.text, MAX_CHAT);
+    if (!text) return;
+    const now = Date.now();
+    const { chatWindowMs, chatMaxPerWindow } = this.mgr.timing;
+    m.chatTimes = m.chatTimes.filter((t) => now - t < chatWindowMs);
+    if (m.chatTimes.length >= chatMaxPerWindow) return; // rate limited: drop silently
+    m.chatTimes.push(now);
+    this.pushChat({ kind: "chat", playerId: m.id, name: m.name, text });
+  }
+
+  /** Tear down timers and the game (room is being deleted). */
+  dispose(): void {
+    this.game?.dispose();
+    this.game = null;
+    this.clearIdle();
+    for (const m of this.members.values()) {
+      if (m.removalTimer) clearTimeout(m.removalTimer);
+      if (m.socketId) this.mgr.unbind(m.socketId);
+    }
+  }
+}
+
+/* ---------------- RoomManager ---------------- */
+
+interface Binding {
+  code: string;
+  playerId: string;
+}
+
+export class RoomManager {
+  readonly rooms = new Map<string, Room>();
+  /** socket id -> the seat it currently controls. */
+  private bindings = new Map<string, Binding>();
+  readonly timing: RoomTiming;
+
+  constructor(readonly transport: Transport, timing: Partial<RoomTiming> = {}) {
+    this.timing = { ...DEFAULT_ROOM_TIMING, ...timing };
+  }
+
+  private newCode(): string {
+    for (;;) {
+      let code = "";
+      for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[randomInt(CODE_ALPHABET.length)];
+      if (!this.rooms.has(code)) return code;
+    }
+  }
+
+  unbind(socketId: string): void {
+    this.bindings.delete(socketId);
+  }
+
+  deleteRoom(code: string): void {
+    const room = this.rooms.get(code);
+    if (!room) return;
+    room.dispose();
+    this.rooms.delete(code);
+  }
+
+  /** The caller's room + member id, or a RoomError. */
+  private seatOf(socketId: string): { room: Room; playerId: string } {
+    const b = this.bindings.get(socketId);
+    const room = b && this.rooms.get(b.code);
+    if (!b || !room || !room.member(b.playerId)) throw new RoomError("You're not at a table.");
+    return { room, playerId: b.playerId };
+  }
+
+  /** If this socket already controls a seat elsewhere, give it up first. */
+  private releaseSocket(socketId: string, keep?: { code: string; playerId: string }): void {
+    const b = this.bindings.get(socketId);
+    if (!b || (keep && b.code === keep.code && b.playerId === keep.playerId)) return;
+    this.leave(socketId);
+  }
+
+  private result(room: Room, playerId: string): JoinResult {
+    return { code: room.code, playerId, token: room.member(playerId)!.token };
+  }
+
+  create(socketId: string, payload: unknown): JoinResult {
+    const p = asObj(payload);
+    const module = getModule(p.gameId);
+    if (!module) throw new RoomError("That game isn't available yet.");
+    this.releaseSocket(socketId);
+    const settings = module.sanitizeSettings(p.settings);
+    const code = this.newCode();
+    const room = new Room(code, module, settings, "", this);
+    const member = room.addMember(p.name, socketId);
+    room.tableName = cleanText(p.tableName, MAX_TABLE_NAME) || `${member.name}'s table`;
+    this.rooms.set(code, room);
+    this.bindings.set(socketId, { code, playerId: member.id });
+    room.broadcast();
+    return this.result(room, member.id);
+  }
+
+  join(socketId: string, payload: unknown): JoinResult {
+    const p = asObj(payload);
+    const code = normalizeCode(p.code);
+    const room = code ? this.rooms.get(code) : undefined;
+    if (!room) throw new RoomError("No table with that code.");
+
+    const token = typeof p.token === "string" && p.token.length <= 64 ? p.token : null;
+    const existing = token ? [...room.members.values()].find((m) => m.token === token) : undefined;
+    if (existing) {
+      this.releaseSocket(socketId, { code: room.code, playerId: existing.id });
+      this.bindings.set(socketId, { code: room.code, playerId: existing.id });
+      room.reclaim(existing, socketId);
+      return this.result(room, existing.id);
+    }
+
+    if (room.members.size >= room.maxPlayers) throw new RoomError("This table is full.");
+    this.releaseSocket(socketId);
+    // addMember broadcasts straight to member socket ids, so the new socket gets room/game state too.
+    const member = room.addMember(p.name, socketId);
+    this.bindings.set(socketId, { code: room.code, playerId: member.id });
+    return this.result(room, member.id);
+  }
+
+  peek(payload: unknown) {
+    const code = normalizeCode(asObj(payload).code);
+    const room = code ? this.rooms.get(code) : undefined;
+    if (!room) throw new RoomError("No table with that code.");
+    return { tableName: room.tableName, gameId: room.gameId, players: room.members.size, maxPlayers: room.maxPlayers, status: room.status };
+  }
+
+  leave(socketId: string): void {
+    const b = this.bindings.get(socketId);
+    if (!b) return;
+    this.unbind(socketId);
+    this.rooms.get(b.code)?.removeMember(b.playerId, "left");
+  }
+
+  disconnect(socketId: string): void {
+    const b = this.bindings.get(socketId);
+    if (!b) return;
+    this.unbind(socketId);
+    const room = this.rooms.get(b.code);
+    const m = room?.member(b.playerId);
+    if (room && m && m.socketId === socketId) room.disconnected(m);
+  }
+
+  settings(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.updateSettings(playerId, asObj(payload));
+  }
+
+  start(socketId: string): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.start(playerId);
+  }
+
+  end(socketId: string): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.end(playerId);
+  }
+
+  kick(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.kick(playerId, asObj(payload));
+  }
+
+  rename(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.rename(playerId, asObj(payload));
+  }
+
+  chat(socketId: string, payload: unknown): void {
+    const b = this.bindings.get(socketId);
+    const room = b && this.rooms.get(b.code);
+    if (room) room.sendChat(b.playerId, asObj(payload));
+  }
+
+  gameAction(socketId: string, action: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    if (!room.game) throw new RoomError("No game is running.");
+    room.game.handleAction(playerId, action);
+  }
+
+  gameCommand(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    if (!room.game) throw new RoomError("No game is running.");
+    const cmd = asObj(payload);
+    if (typeof cmd.type !== "string" || cmd.type.length > 32) throw new RoomError("Invalid command.");
+    room.game.handleCommand(playerId, cmd as { type: string });
+  }
+
+  /** Stop every room's timers (server shutdown / tests). */
+  disposeAll(): void {
+    for (const code of [...this.rooms.keys()]) this.deleteRoom(code);
+  }
+}
