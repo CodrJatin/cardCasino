@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { RoomView } from "../../../shared/protocol";
 import { actions, markChatRead, useStore } from "../lib/store";
 import { Avatar } from "./Avatar";
@@ -25,7 +25,13 @@ export function Feed({ room, items, active = true }: { room: RoomView; items: Fe
   const meId = useStore((s) => s.me?.playerId);
   const [text, setText] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  /** Follow the newest entry unless the reader has scrolled up to look at older ones. */
   const stick = useRef(true);
+  const toBottom = () => {
+    const el = listRef.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  };
 
   const rows = useMemo(() => {
     const all: (FeedItem & { chat?: (typeof chat)[number] })[] = [
@@ -40,10 +46,20 @@ export function Feed({ room, items, active = true }: { room: RoomView; items: Fe
     if (active) markChatRead();
   }, [chat.length, active]);
 
+  // Keyed on the newest row, not the count: the list is capped, so its length stops changing.
+  const lastKey = rows[rows.length - 1]?.key;
+  useLayoutEffect(toBottom, [lastKey, active]);
+
+  // Stay pinned when the content or the panel changes size after rendering (drawer opening, cards loading, animations).
   useEffect(() => {
-    const el = listRef.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [rows.length, active]);
+    const list = listRef.current;
+    const inner = rowsRef.current;
+    if (!list || !inner) return;
+    const ro = new ResizeObserver(toBottom);
+    ro.observe(list);
+    ro.observe(inner);
+    return () => ro.disconnect();
+  }, []);
 
   const send = (t: string) => {
     const v = t.trim();
@@ -65,6 +81,7 @@ export function Feed({ room, items, active = true }: { room: RoomView; items: Fe
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
         }}
       >
+        <div className="feed-rows" ref={rowsRef}>
         {rows.length === 0 && <p className="empty">Table talk and every move show up here.</p>}
         {rows.map((r) => {
           if (r.chat) {
@@ -91,6 +108,7 @@ export function Feed({ room, items, active = true }: { room: RoomView; items: Fe
             </div>
           );
         })}
+        </div>
       </div>
       <div className="reacts">
         {QUICK.map((q) => (

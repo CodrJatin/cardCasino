@@ -149,8 +149,8 @@ export function HoldemTable({ room }: { room: RoomView }) {
           sfx.chip();
         }
       } else if (e.kind === "action" && e.action === "fold") sfx.fold();
-      else if (e.kind === "action" && e.action === "check") sfx.card();
-      else if (e.kind === "street") e.cards.forEach((_, i) => sfx.card(0.25 + i * 0.14));
+      else if (e.kind === "action" && e.action === "check") sfx.place();
+      else if (e.kind === "street") e.cards.forEach((_, i) => sfx.place(0.25 + i * 0.14));
       else if (e.kind === "return") {
         const seat = seatOfId(e.playerId);
         returned.add(e.playerId);
@@ -282,9 +282,15 @@ export function HoldemTable({ room }: { room: RoomView }) {
 
       {hand && (
         <>
-          <div className="pos-tag dealer" style={pct(posOf(hand.buttonSeat, "dealer"))} title="Dealer button">D</div>
-          {hand.sbSeat !== hand.buttonSeat && <BlindTag pos={posOf(hand.sbSeat, "seat")} label="SB" title="Small blind" />}
-          <BlindTag pos={posOf(hand.bbSeat, "seat")} label="BB" title="Big blind" />
+          {[...new Set([hand.buttonSeat, hand.sbSeat, hand.bbSeat])].map((seat) => (
+            <SeatTags
+              key={`tags-${seat}`}
+              pos={posOf(seat, "seat")}
+              dealer={seat === hand.buttonSeat}
+              sb={seat === hand.sbSeat && seat !== hand.buttonSeat}
+              bb={seat === hand.bbSeat}
+            />
+          ))}
         </>
       )}
 
@@ -305,7 +311,12 @@ export function HoldemTable({ room }: { room: RoomView }) {
         const status = view.status[p.id];
         const statusBadge =
           status === "sitting-out" ? "Sitting out" : status === "busted" ? "Out of chips" : status === "waiting" && !h ? "Next hand" : null;
-        const actionBadge = h && !folded ? badgeFor(h.lastAction) : folded ? { text: "Fold", cls: "fold" } : null;
+        // After a showdown, name every hand that was turned face up (yours too) instead of the last action.
+        const shownCards = (isMe ? (showdown && !folded ? myCards : null) : h?.cards) ?? null;
+        const shownName = showdown && shownCards && board.length >= 3 ? evaluate([...shownCards, ...board] as CardCode[]).name : null;
+        const actionBadge = shownName
+          ? { text: shownName, cls: "hand" + (winner ? " win" : "") }
+          : h && !folded ? badgeFor(h.lastAction) : folded ? { text: "Fold", cls: "fold" } : null;
         const shown = !!h?.cards && !isMe;
         const deal = { i: dealtIdx(p.id), n: nDealt, dx: ((50 - pos.x) / 100) * tableSize.w, dy: ((30 - pos.y) / 100) * tableSize.h };
         return (
@@ -459,10 +470,13 @@ function toFeed(e: LogEntry, key: string, name: (id: string) => string, meId: st
   return { key, ts: e.ts, tone: e.kind === "win" ? "big" : "line", playerId: "playerId" in e ? e.playerId : undefined, node };
 }
 
-function BlindTag({ pos, label, title }: { pos: { x: number; y: number }; label: string; title: string }) {
+/** Dealer button and blinds, in one row under the player's name, so revealed cards never cover them. */
+function SeatTags({ pos, dealer, sb, bb }: { pos: { x: number; y: number }; dealer: boolean; sb: boolean; bb: boolean }) {
   return (
-    <div className={"pos-tag " + label.toLowerCase()} style={{ left: pos.x + "%", top: `calc(${pos.y}% + 30px)` }} title={title}>
-      {label}
+    <div className="seat-tags" style={{ left: pos.x + "%", top: `calc(${pos.y}% + 30px)` }}>
+      {dealer && <span className="pos-tag dealer" title="Dealer button">D</span>}
+      {sb && <span className="pos-tag sb" title="Small blind">SB</span>}
+      {bb && <span className="pos-tag bb" title="Big blind">BB</span>}
     </div>
   );
 }

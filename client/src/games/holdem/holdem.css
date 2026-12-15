@@ -12,6 +12,15 @@
 .holdem-table .dock-spacer { min-width: 0; }
 .holdem-table .seat.idle .pod { opacity: 0.7; }
 
+/* Dealer button + blinds sit in one row under the seat. */
+.holdem-table .seat-tags { position: absolute; translate: -50% -50%; z-index: 4; display: flex; gap: 4px; pointer-events: auto; }
+.holdem-table .seat-tags .pos-tag { position: static; translate: none; }
+.holdem-table .seat-tags .pos-tag.dealer { width: 18px; height: 18px; font-size: 9.5px; }
+
+/* Hand names on revealed seats after a showdown. */
+.holdem-table .badge.hand { text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 700; height: 20px; padding: 0 9px; top: -10px; background: #1b2433; color: var(--text); border-color: var(--line-2); }
+.holdem-table .badge.hand.win { background: var(--gold); color: #23180a; border-color: transparent; box-shadow: 0 0 18px -4px var(--gold-glow); }
+
 @media (max-width: 1180px) {
   .holdem-table .dock-spacer { display: none; }
 }

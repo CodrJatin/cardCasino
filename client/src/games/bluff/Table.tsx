@@ -200,7 +200,7 @@ export function BluffTable({ room }: { room: RoomView }) {
           sfx.fold();
           break;
         case "call":
-          sfx.chip();
+          sfx.place();
           break;
         case "reveal": {
           const call = view.log.find((x) => x.seq === e.seq - 1 && x.kind === "call") as Extract<BluffLog, { kind: "call" }> | undefined;

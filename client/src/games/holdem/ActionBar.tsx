@@ -153,7 +153,7 @@ export function ActionBar({ legal, myTurn, currentBet, potNow, bigBlind, waiting
         />
       </div>
       <div className="act-row">
-        <button className={"act fold" + (confirmFold ? " confirm" : "")} onClick={fold} disabled={!active || busy}>
+        <button className={"act fold" + (confirmFold ? " is-confirming" : "")} onClick={fold} disabled={!active || busy}>
           <kbd>F</kbd>
           {confirmFold ? <>Fold anyway?<small>Checking is free</small></> : "Fold"}
         </button>

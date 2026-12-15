@@ -175,7 +175,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
       arc: 60,
       onLand: () => {
         unhide([idx]);
-        sfx.chip();
+        sfx.place();
       },
     });
   };
@@ -251,6 +251,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
           onDraw(e);
           break;
         case "shuffle":
+          sfx.shuffle();
           if (e.playerId === meId) setShuffleKey((k) => k + 1);
           else {
             setSeatFx((s) => ({ ...s, [e.playerId]: e.seq }));
@@ -301,7 +302,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
               setUhoh((u) => u + 1);
               sfx.fold();
             }
-            if (kind === "pair") sfx.chip();
+            if (kind === "pair") sfx.place();
             later(HOLD[kind], settle);
           },
         });
@@ -325,7 +326,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
               arc: 70,
               onLand: () => {
                 unhide([idx]);
-                sfx.chip();
+                sfx.place();
               },
             });
           } else {
