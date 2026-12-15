@@ -1,0 +1,49 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in this repo.
+
+## Git rules (strict)
+
+- **Never** add `Co-Authored-By:` trailers to commits.
+- **Never** add "Generated with …", "🤖", "Made by AI" or any AI/tool attribution to commit
+  messages, PR titles/descriptions, code comments or docs.
+- Write commit messages as a normal developer would: short imperative subject (≤ 72 chars),
+  blank line, body explaining what and why.
+- Don't commit, push or open PRs unless asked. Never commit `node_modules`, `dist`, `.env*`
+  or `.claude/settings.local.json`.
+
+## Project
+
+Deckhouse: private multiplayer card tables (Texas Hold'em first), joined by 6-letter code or
+link, up to 10 players, built for beginners. Hosted on Render as one Node web service.
+
+- `shared/` – contracts used by client and server (protocol, game catalog, cards, evaluator).
+- `server/` – Express + Socket.IO. `rooms.ts` handles rooms/seats/chat/reconnect;
+  `games/<id>/` holds each game (`engine.ts` pure logic, `module.ts` timers/stacks/pacing).
+- `client/` – React 18 + Vite. `screens/` for app screens, `games/<id>/` for each game's table UI.
+- `mock/` – the approved static mock-up; reference for visual design, not shipped.
+
+## Commands
+
+```bash
+npm run dev        # Vite on :5173, API on :3011 (proxied)
+npm test           # vitest
+npm run typecheck  # tsc --noEmit
+npm run build      # client -> dist/client, server -> dist/server/index.js
+npx tsx scripts/bots.ts <CODE> 4   # fill a table with test bots
+```
+
+Run `npm run typecheck` and `npm test` before calling work done.
+
+## Conventions
+
+- Server is authoritative: validate every action server-side; never send other players'
+  hole cards (use `viewFor` per player).
+- Game logic stays pure and tested (`engine.ts` + `*.test.ts`); keep IO/timers in `module.ts`.
+- New game: types in `shared/<game>/`, `GameModule` in `server/games/<game>/` + registry,
+  `Table` and `SettingsForm` in `client/src/games/<game>/` + `CLIENT_GAMES`, then set
+  `available: true` in `shared/games.ts`.
+- UI: follow the existing design system in `client/src/styles/app.css` (ink surfaces, gold
+  `#e0b062`, Fraunces + Manrope). Keep beginner helpers in plain language. Check desktop and
+  375px mobile.
+- Rooms live in memory: keep Render at one instance.
