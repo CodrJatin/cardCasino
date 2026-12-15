@@ -15,6 +15,7 @@ import {
 } from "../../../shared/holdem/types";
 import { GameError, type GameHost, type GameInstance, type GameModule } from "../types";
 import * as engine from "./engine";
+import { holdemBot } from "./bot";
 import type { HandState } from "./engine";
 
 /** Pacing delays (ms). Mutable so tests can shrink them. */
@@ -25,9 +26,6 @@ export const timing = {
   advance: 700,
   /** Between steps of an all-in runout. */
   runout: 1400,
-  /** Results display before the next hand. */
-  nextHand: 6000,
-  nextHandUncontested: 3500,
   /** Time limit for a disconnected actor (also applies when turnSeconds is 0). */
   disconnectedTurn: 20_000,
 };
@@ -118,6 +116,7 @@ class HoldemGame implements GameInstance {
       turnDeadline: this.turnDeadline,
       serverNow: Date.now(),
       nextHandAt: this.nextHandAt,
+      canDeal: this.phase !== "hand" && !this.nextHandTimer && this.eligibleCount() >= 2,
       hand: this.hand ? engine.handView(this.hand, playerId) : null,
     };
   }
@@ -149,8 +148,18 @@ class HoldemGame implements GameInstance {
         seat.status = "waiting";
         seat.timeouts = 0;
         this.host.systemMessage(`${name} is back.`);
-        this.maybeStart();
         break;
+      case "deal": {
+        // The host confirms every new hand. If the host is away, anyone seated may deal.
+        const hostId = this.host.hostId();
+        const hostHere = this.host.players().some((p) => p.id === hostId && p.connected);
+        if (playerId !== hostId && hostHere) throw new GameError("Only the host can deal the next hand.");
+        if (this.phase === "hand") throw new GameError("A hand is already being played.");
+        if (this.nextHandTimer) return;
+        if (this.eligibleCount() < 2) throw new GameError("You need at least two players with chips to deal.");
+        this.startNextHand();
+        return;
+      }
       case "rebuy":
         if (!this.settings.allowRebuy) throw new GameError("Rebuys are turned off at this table.");
         if (seat.status !== "busted") throw new GameError("You can only rebuy when you're out of chips.");
@@ -158,7 +167,6 @@ class HoldemGame implements GameInstance {
         seat.status = "waiting";
         seat.timeouts = 0;
         this.host.systemMessage(`${name} rebought for ${seat.stack.toLocaleString("en-US")}.`);
-        this.maybeStart();
         break;
       default:
         throw new GameError("Unknown command.");
@@ -171,7 +179,6 @@ class HoldemGame implements GameInstance {
       this.table.set(p.id, { stack: this.settings.startingStack, status: "waiting", timeouts: 0 });
     }
     this.connected.set(p.id, p.connected);
-    this.maybeStart();
     this.host.emitState();
   }
 
@@ -193,7 +200,7 @@ class HoldemGame implements GameInstance {
   playerConnection(playerId: string, connected: boolean): void {
     this.connected.set(playerId, connected);
     if (connected) {
-      this.maybeStart();
+      // nothing to do: the host deals the next hand
     } else if (this.hand && this.phase === "hand" && this.hand.toActId === playerId) {
       // A disconnected actor gets at most `disconnectedTurn` ms.
       const limit = Date.now() + timing.disconnectedTurn;
@@ -206,6 +213,10 @@ class HoldemGame implements GameInstance {
     // Already sanitized by the room. Blinds and timer take effect from the next hand / turn.
     this.settings = settings as HoldemSettings;
     this.host.emitState();
+  }
+
+  midRound(): boolean {
+    return this.phase === "hand";
   }
 
   dispose(): void {
@@ -311,9 +322,19 @@ class HoldemGame implements GameInstance {
         this.host.systemMessage(`${this.nameOf(p.id)} is out of chips.`);
       }
     }
+    // Wait for the host to deal the next hand.
     this.phase = "between";
-    const delay = hand.result?.uncontested ? timing.nextHandUncontested : timing.nextHand;
-    this.scheduleNextHand(delay);
+    this.nextHandAt = null;
+  }
+
+  /** Players who would be dealt in if a hand started now. */
+  private eligibleCount(): number {
+    const seated = new Set(this.host.players().map((p) => p.id));
+    let n = 0;
+    for (const [id, seat] of this.table) {
+      if ((seat.status === "playing" || seat.status === "waiting") && seat.stack > 0 && seated.has(id) && this.connected.get(id)) n++;
+    }
+    return n;
   }
 
   private scheduleNextHand(delay: number): void {
@@ -322,10 +343,6 @@ class HoldemGame implements GameInstance {
     this.nextHandTimer = setTimeout(() => this.guard(() => this.startNextHand()), delay);
   }
 
-  /** Re-check an idle table after someone joins, sits in, rebuys or reconnects. */
-  private maybeStart(): void {
-    if (this.phase === "idle" && !this.nextHandTimer && !this.disposed) this.scheduleNextHand(timing.firstHand);
-  }
 
   /* ---------------- turn timer ---------------- */
 
@@ -413,4 +430,5 @@ export const holdemModule: GameModule<HoldemSettings> = {
   sanitizeSettings: sanitizeHoldemSettings,
   seatsFor: (s) => s.maxPlayers,
   create: (host, settings) => new HoldemGame(host, settings),
+  bot: holdemBot,
 };

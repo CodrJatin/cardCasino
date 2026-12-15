@@ -2,14 +2,14 @@ import { useMemo, useState } from "react";
 import { gameInfo } from "../../../shared/games";
 import type { RoomView } from "../../../shared/protocol";
 import { Avatar } from "../components/Avatar";
-import { Chat } from "../components/Chat";
+import { Feed } from "../components/Feed";
 import { Brand, Icon } from "../components/Icons";
 import { SettingsModal } from "../components/SettingsModal";
 import { CLIENT_GAMES } from "../games/registry";
 import { pct, seatPoint, visualIndex } from "../lib/geometry";
 import { inviteUrl, navigate } from "../lib/router";
 import { actions, leaveTable, useStore } from "../lib/store";
-import { copyText, openModal, shareInvite, toast, useUI } from "../lib/ui";
+import { askConfirm, copyText, openModal, shareInvite, toast, useUI } from "../lib/ui";
 import { usePortrait } from "../lib/hooks";
 
 export function Lobby({ room }: { room: RoomView }) {
@@ -35,10 +35,14 @@ export function Lobby({ room }: { room: RoomView }) {
     }
     setStarting(false);
   };
-  const leave = () => {
+  const leave = async () => {
+    const ok = await askConfirm({ title: "Leave the table?", body: "You can come back with the invite link.", confirmLabel: "Leave table", cancelLabel: "Stay", danger: true });
+    if (!ok) return;
     leaveTable();
     navigate("/");
   };
+  const full = room.players.length >= room.maxPlayers;
+  const addBot = () => actions.addBot().catch((e: Error) => toast(e.message));
 
   const seats = useMemo(() => {
     const total = room.maxPlayers;
@@ -53,7 +57,7 @@ export function Lobby({ room }: { room: RoomView }) {
       <header className="topbar">
         <button className="plain" onClick={leave} aria-label="Leave and go home"><Brand /></button>
         <div className="spacer" />
-        <button className="btn ghost sm" onClick={() => openModal("ranks")}><Icon name="book" />How to play</button>
+        {room.gameId === "holdem" && <button className="btn ghost sm" onClick={() => openModal("ranks")}><Icon name="book" />Hand rankings</button>}
         <button className="btn ghost sm" onClick={leave}><Icon name="leave" />Leave</button>
       </header>
       <div className="lobby">
@@ -90,9 +94,10 @@ export function Lobby({ room }: { room: RoomView }) {
             <span className="eyebrow">Waiting room</span>
             <h2>{room.tableName}</h2>
             <p>
-              {room.players.length} of {room.maxPlayers} seats taken
+              {info.name} · {room.players.length} of {room.maxPlayers} seats taken
               {!enough && <> · need {info.minPlayers - room.players.length} more to start</>}
             </p>
+            <p className="stage-blurb">{info.blurb}</p>
           </div>
           <div className="table-wrap">
             <div className="felt"><div className="felt-mark">Deckhouse</div></div>
@@ -103,13 +108,19 @@ export function Lobby({ room }: { room: RoomView }) {
                     <Avatar name={p.name} avatar={p.avatar} />
                     <div className="info">
                       <b>{p.name}{p.id === meId ? " (you)" : ""}</b>
-                      <span>{p.isHost ? "Host" : p.connected ? "Ready" : "Away"}</span>
+                      <span>{p.isHost ? "Host" : p.bot ? "Bot" : p.connected ? "Ready" : "Away"}</span>
                     </div>
                   </div>
                 </div>
               ) : (
-                <button key={`open-${seat}`} className="open-seat" style={pct(pos)} onClick={() => copyText(url, "Invite link copied")} title="Copy invite link">
-                  <i>+</i>Invite
+                <button
+                  key={`open-${seat}`}
+                  className="open-seat"
+                  style={pct(pos)}
+                  onClick={() => (isHost && game.bots ? addBot() : copyText(url, "Invite link copied"))}
+                  title={isHost && game.bots ? "Add a bot to this seat" : "Copy invite link"}
+                >
+                  <i>+</i>{isHost && game.bots ? "Add bot" : "Invite"}
                 </button>
               ),
             )}
@@ -117,7 +128,7 @@ export function Lobby({ room }: { room: RoomView }) {
           <div className="stage-foot">
             {isHost ? (
               <button className="btn gold lg" onClick={start} disabled={!enough || starting}>
-                {enough ? (starting ? "Dealing…" : "Deal first hand") : `Waiting for players`} <Icon name="arrow" />
+                {enough ? (starting ? "Dealing…" : room.gameId === "holdem" ? "Deal first hand" : "Deal the cards") : `Waiting for players`} <Icon name="arrow" />
               </button>
             ) : (
               <p className="waiting-host">
@@ -150,7 +161,7 @@ export function Lobby({ room }: { room: RoomView }) {
                           {p.name}
                           {p.isHost && <svg className="crown" aria-label="Host"><use href="#i-crown" /></svg>}
                         </b>
-                        <small>{p.id === meId ? "You" : `Seat ${p.seat + 1}`}</small>
+                        <small>{p.id === meId ? "You" : p.bot ? "Computer player" : `Seat ${p.seat + 1}`}</small>
                       </div>
                       {p.id === meId ? (
                         <RenameButton current={p.name} />
@@ -164,15 +175,20 @@ export function Lobby({ room }: { room: RoomView }) {
                     </li>
                   ))}
               </ul>
+              {isHost && game.bots && (
+                <button className="btn sm ghost add-bot" onClick={addBot} disabled={full}>
+                  <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
+                </button>
+              )}
               <div className="grow" />
               <p className="host-note">
                 {isHost
-                  ? "You're the host. Start once at least two players are seated. Anyone who joins later is dealt in from the next hand."
-                  : "Anyone who joins after the game starts is dealt in from the next hand."}
+                  ? "You're the host. Start once at least two players are seated. Bots play like casual players and only see their own cards."
+                  : "Anyone who joins after the game starts is dealt in from the next round."}
               </p>
             </>
           ) : (
-            <Chat room={room} />
+            <Feed room={room} items={[]} />
           )}
         </div>
       </div>

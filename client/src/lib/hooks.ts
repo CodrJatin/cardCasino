@@ -12,7 +12,9 @@ export function useMedia(query: string) {
   return m;
 }
 
-export const usePortrait = () => useMedia("(max-width: 860px)");
+/** Phone held upright: tall table, stacked dock. Landscape phones use the wide table with the short-screen rules. */
+export const PHONE_PORTRAIT = "(max-width: 860px) and (orientation: portrait)";
+export const usePortrait = () => useMedia(PHONE_PORTRAIT);
 
 /** Re-render every `ms` while `active`. */
 export function useTicker(active: boolean, ms = 250) {

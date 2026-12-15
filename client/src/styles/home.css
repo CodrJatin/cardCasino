@@ -1,0 +1,670 @@
+/* ============================================================
+   Deckhouse — Landing Page
+   Full-screen dark card-room layout, Fraunces + Manrope.
+   ============================================================ */
+
+.landing {
+  display: flex;
+  flex-direction: column;
+}
+
+.landing-topbar {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  justify-content: space-between;
+}
+
+.home-ranks-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+  border: 1px solid transparent;
+  transition: color 0.2s var(--ease-out), background 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+  white-space: nowrap;
+}
+
+.home-ranks-link:hover {
+  color: var(--gold-hi);
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--line);
+}
+
+.home-ranks-link svg {
+  color: var(--gold);
+  flex: none;
+}
+
+.landing-main {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 0 clamp(16px, 4vw, 48px) 56px;
+}
+
+.home-notice {
+  margin: 4px 0 20px;
+}
+
+/* ---------- Hero ---------- */
+.home-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: center;
+  gap: clamp(28px, 4vw, 56px);
+  min-height: clamp(460px, calc(100vh - 140px), 620px);
+  padding: clamp(20px, 4vh, 42px) 0 clamp(28px, 4.5vh, 48px);
+}
+
+.home-hero-copy {
+  min-width: 0;
+}
+
+.home-headline {
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: clamp(44px, 5.5vw, 84px);
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  margin: 14px 0 18px;
+  color: var(--text);
+  font-variation-settings: "SOFT" 50, "opsz" 144;
+}
+
+.home-headline em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--gold);
+}
+
+.home-lede {
+  margin: 0 0 28px;
+  max-width: 480px;
+  font-size: clamp(15px, 1.2vw, 17px);
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
+/* ---------- Quick-start row ---------- */
+.home-quickstart {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) minmax(156px, 0.95fr) auto;
+  gap: 10px;
+  align-items: stretch;
+  max-width: 610px;
+}
+
+.home-field {
+  min-width: 0;
+  display: block;
+}
+
+.home-name-input,
+.home-game-select {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 14.5px;
+}
+
+.home-select-wrap {
+  position: relative;
+}
+
+.home-select-wrap::after {
+  content: "";
+  position: absolute;
+  right: 15px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border-right: 1.8px solid var(--muted);
+  border-bottom: 1.8px solid var(--muted);
+  transform: translateY(-65%) rotate(45deg);
+  pointer-events: none;
+  transition: border-color 0.2s;
+}
+
+.home-select-wrap:hover::after,
+.home-select-wrap:focus-within::after {
+  border-color: var(--gold);
+}
+
+.home-game-select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0 36px 0 14px;
+  cursor: pointer;
+}
+
+.home-game-select option {
+  background: var(--ink-2);
+  color: var(--text);
+}
+
+.home-create-btn {
+  padding: 0 24px;
+}
+
+.home-error {
+  margin-top: 10px;
+}
+
+/* ---------- Compact join bar ---------- */
+.home-join {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: rgba(16, 22, 31, 0.72);
+  border: 1px solid var(--line);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.home-join:focus-within {
+  border-color: var(--gold-lo);
+  box-shadow: 0 0 0 4px rgba(224, 176, 98, 0.08);
+}
+
+.home-join-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.home-join-input {
+  width: 104px;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  outline: none;
+  font-family: var(--f-display);
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.home-join-input::placeholder {
+  color: var(--faint);
+}
+
+/* ---------- Hero card fan ---------- */
+.home-hero-visual {
+  position: relative;
+  height: clamp(310px, 42vh, 430px);
+  display: grid;
+  place-items: center;
+  user-select: none;
+}
+
+.home-felt-glow {
+  position: absolute;
+  width: min(460px, 100%);
+  height: min(330px, 85%);
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(18, 59, 56, 0.76) 0%,
+    rgba(11, 38, 36, 0.36) 52%,
+    transparent 74%
+  );
+  pointer-events: none;
+}
+
+.home-felt-ring {
+  position: absolute;
+  width: min(380px, 86%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: 1px solid rgba(224, 176, 98, 0.14);
+  box-shadow: inset 0 0 0 24px rgba(255, 255, 255, 0.01);
+  pointer-events: none;
+}
+
+.home-hero-fan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --card-w: clamp(96px, 9.2vw, 132px);
+  padding-top: 8px;
+}
+
+.home-fan-slot {
+  position: relative;
+  transition: transform 0.35s var(--ease-out);
+}
+
+.home-fan-slot + .home-fan-slot {
+  margin-left: calc(var(--card-w) * -0.44);
+}
+
+.home-fan-slot .card {
+  box-shadow: 0 26px 46px -16px rgba(0, 0, 0, 0.82), 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+.home-fan-slot-1 {
+  transform: translateY(22px) rotate(-18deg);
+  z-index: 1;
+}
+
+.home-fan-slot-2 {
+  transform: translateY(7px) rotate(-9deg);
+  z-index: 2;
+}
+
+.home-fan-slot-3 {
+  transform: translateY(0) rotate(0deg);
+  z-index: 3;
+}
+
+.home-fan-slot-3 .card {
+  box-shadow:
+    0 28px 52px -16px rgba(0, 0, 0, 0.88),
+    0 0 0 1px rgba(224, 176, 98, 0.32);
+}
+
+.home-fan-slot-4 {
+  transform: translateY(7px) rotate(9deg);
+  z-index: 4;
+}
+
+.home-fan-slot-5 {
+  transform: translateY(22px) rotate(18deg);
+  z-index: 5;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home-hero-fan:hover .home-fan-slot-1 {
+    transform: translate(-6px, 24px) rotate(-20deg);
+  }
+
+  .home-hero-fan:hover .home-fan-slot-2 {
+    transform: translate(-2px, 6px) rotate(-10deg);
+  }
+
+  .home-hero-fan:hover .home-fan-slot-3 {
+    transform: translateY(-4px) rotate(0deg);
+  }
+
+  .home-hero-fan:hover .home-fan-slot-4 {
+    transform: translate(2px, 6px) rotate(10deg);
+  }
+
+  .home-hero-fan:hover .home-fan-slot-5 {
+    transform: translate(6px, 24px) rotate(20deg);
+  }
+}
+
+/* ---------- Games Section ---------- */
+.home-games {
+  margin-top: clamp(20px, 4vh, 44px);
+  padding-top: clamp(24px, 4vh, 40px);
+  border-top: 1px solid var(--line);
+}
+
+.home-section-head {
+  margin-bottom: 18px;
+}
+
+.home-section-head h2 {
+  margin: 6px 0 0;
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: clamp(26px, 3vw, 34px);
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+}
+
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.home-tile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 22px 22px 20px;
+  min-height: 248px;
+  border-radius: var(--radius-l);
+  background: linear-gradient(165deg, var(--ink-2), var(--ink-1));
+  border: 1px solid var(--line);
+  transition: transform 0.25s var(--ease-out), border-color 0.25s, background 0.25s, box-shadow 0.25s;
+}
+
+.home-tile:hover {
+  transform: translateY(-3px);
+  border-color: var(--line-2);
+}
+
+.home-tile.is-selected {
+  border-color: var(--gold);
+  background:
+    radial-gradient(360px 200px at 100% 100%, rgba(18, 59, 56, 0.55), transparent 72%),
+    linear-gradient(165deg, rgba(224, 176, 98, 0.08), var(--ink-1) 65%);
+  box-shadow:
+    0 20px 44px -26px rgba(0, 0, 0, 0.9),
+    inset 0 0 0 1px rgba(224, 176, 98, 0.22);
+}
+
+.home-tile-body {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.home-tile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+
+.home-tile-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--gold-hi);
+  background: rgba(224, 176, 98, 0.14);
+  border: 1px solid rgba(224, 176, 98, 0.35);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.home-tile-title {
+  font-family: var(--f-display);
+  font-weight: 500;
+  font-size: 25px;
+  line-height: 1.12;
+  margin: 8px 0 8px;
+  color: var(--text);
+}
+
+.home-tile-blurb {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.home-tile-meta {
+  margin-top: auto;
+  padding-top: 32px;
+  padding-right: 128px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.home-tile.is-selected .home-tile-meta {
+  color: var(--gold-hi);
+}
+
+.home-tile-art {
+  position: absolute;
+  right: 16px;
+  bottom: -16px;
+  display: flex;
+  --card-w: 58px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.home-tile-art .card {
+  box-shadow: 0 16px 28px -10px rgba(0, 0, 0, 0.78);
+}
+
+.home-tile-art .card + .card {
+  margin-left: -28px;
+}
+
+.home-tile-art .card:nth-child(1) {
+  transform: rotate(-11deg) translateY(8px);
+}
+
+.home-tile-art .card:nth-child(2) {
+  transform: rotate(-1deg) translateY(0);
+}
+
+.home-tile-art .card:nth-child(3) {
+  transform: rotate(10deg) translateY(7px);
+}
+
+.home-tile.is-selected .home-tile-art .card,
+.home-tile:hover .home-tile-art .card {
+  translate: 0 -4px;
+}
+
+/* ---------- 3-step How it works strip ---------- */
+.home-steps-section {
+  margin-top: clamp(32px, 5vh, 52px);
+}
+
+.home-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.home-step {
+  padding: 20px 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: rgba(16, 22, 31, 0.45);
+}
+
+.home-step-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.home-step-num {
+  font-family: var(--f-display);
+  font-style: italic;
+  font-size: 22px;
+  line-height: 1;
+  color: var(--gold);
+}
+
+.home-step-icon {
+  color: var(--muted);
+}
+
+.home-step-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.home-step-body {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ---------- Footer ---------- */
+.home-foot {
+  margin-top: clamp(32px, 5vh, 52px);
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- Tablet (768x1024 and below) ---------- */
+@media (max-width: 960px) {
+  .home-hero {
+    grid-template-columns: 1fr;
+    min-height: auto;
+    gap: 20px;
+    padding: 16px 0 32px;
+  }
+
+  .home-hero-visual {
+    order: -1;
+    height: 190px;
+  }
+
+  .home-felt-glow {
+    width: 320px;
+    height: 180px;
+  }
+
+  .home-felt-ring {
+    width: 220px;
+  }
+
+  .home-hero-fan {
+    --card-w: 92px;
+    padding-top: 0;
+  }
+
+  .home-tiles {
+    grid-template-columns: 1fr;
+  }
+
+  .home-tile {
+    min-height: 176px;
+  }
+
+  .home-tile-blurb {
+    max-width: 52ch;
+    padding-right: 124px;
+  }
+
+  .home-steps {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Mobile (375x812) ---------- */
+@media (max-width: 600px) {
+  .home-hero {
+    gap: 14px;
+    padding: 8px 0 24px;
+  }
+
+  .home-hero-visual {
+    height: 118px;
+  }
+
+  .home-felt-glow {
+    width: 240px;
+    height: 110px;
+  }
+
+  .home-felt-ring {
+    width: 148px;
+  }
+
+  .home-hero-fan {
+    --card-w: 58px;
+  }
+
+  .home-fan-slot-1 {
+    transform: translateY(12px) rotate(-16deg);
+  }
+
+  .home-fan-slot-2 {
+    transform: translateY(4px) rotate(-8deg);
+  }
+
+  .home-fan-slot-3 {
+    transform: translateY(0) rotate(0deg);
+  }
+
+  .home-fan-slot-4 {
+    transform: translateY(4px) rotate(8deg);
+  }
+
+  .home-fan-slot-5 {
+    transform: translateY(12px) rotate(16deg);
+  }
+
+  .home-headline {
+    margin: 10px 0 12px;
+  }
+
+  .home-lede {
+    margin-bottom: 20px;
+  }
+
+  .home-quickstart {
+    grid-template-columns: 1fr;
+    max-width: 100%;
+  }
+
+  .home-join {
+    display: flex;
+    width: 100%;
+  }
+
+  .home-join-input {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .home-tile {
+    min-height: 186px;
+    padding: 18px 18px 16px;
+  }
+
+  .home-tile-blurb {
+    padding-right: 0;
+  }
+
+  .home-tile-meta {
+    padding-top: 26px;
+    padding-right: 114px;
+  }
+
+  .home-tile-art {
+    right: 12px;
+    bottom: -14px;
+    --card-w: 50px;
+  }
+
+  .home-tile-art .card + .card {
+    margin-left: -24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-ranks-link,
+  .home-join,
+  .home-fan-slot,
+  .home-tile,
+  .home-tile-art .card {
+    transition: none !important;
+  }
+
+  .home-tile:hover,
+  .home-tile.is-selected .home-tile-art .card,
+  .home-tile:hover .home-tile-art .card {
+    transform: none !important;
+    translate: 0 0 !important;
+  }
+}

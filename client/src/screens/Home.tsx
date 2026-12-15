@@ -1,175 +1,270 @@
 import { useEffect, useRef, useState } from "react";
 import { GAMES } from "../../../shared/games";
-import { CODE_LENGTH } from "../../../shared/protocol";
-import { Avatar } from "../components/Avatar";
+import { CODE_LENGTH, MAX_NAME, type GameId } from "../../../shared/protocol";
 import { Card } from "../components/Card";
 import { Brand, Icon } from "../components/Icons";
+import { CLIENT_GAMES } from "../games/registry";
 import { navigate } from "../lib/router";
 import { session } from "../lib/session";
-import { clearNotice, useStore } from "../lib/store";
+import { clearNotice, createTable, useStore } from "../lib/store";
 import { openModal } from "../lib/ui";
 
-export function Home() {
-  const [code, setCode] = useState("");
-  const [name, setName] = useState(session.name());
-  const [editing, setEditing] = useState(false);
-  const notice = useStore((s) => s.notice);
-  const artRef = useRef<HTMLDivElement>(null);
+const LAST_GAME = "deckhouse:lastGame";
+const HERO_CARDS = ["9c", "Qd", "As", "Kh", "XR"] as const;
+const AVAILABLE_GAMES = GAMES.filter((g) => g.available);
 
-  // Gentle parallax on the hero cards
-  useEffect(() => {
-    const art = artRef.current;
-    if (!art || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const floats = [...art.querySelectorAll<HTMLElement>(".float")];
-    const onMove = (e: PointerEvent) => {
-      const dx = e.clientX / innerWidth - 0.5;
-      const dy = e.clientY / innerHeight - 0.5;
-      floats.forEach((f) => {
-        const d = Number(f.dataset.depth);
-        f.style.transform = `translate(${dx * d}px, ${dy * d}px)`;
-      });
-    };
-    window.addEventListener("pointermove", onMove);
-    return () => window.removeEventListener("pointermove", onMove);
-  }, []);
+const STEPS = [
+  {
+    n: "01",
+    icon: "plus" as const,
+    title: "Create a table",
+    body: "Pick a game, enter the name your friends know you by, and open a private room in seconds.",
+  },
+  {
+    n: "02",
+    icon: "link" as const,
+    title: "Share the code",
+    body: "Send the 6-letter code or table link so up to ten friends can join straight from their browser.",
+  },
+  {
+    n: "03",
+    icon: "bot" as const,
+    title: "Play",
+    body: "Deal real rounds together at your own pace, and add bots anytime if you're short on players.",
+  },
+];
+
+export function Home() {
+  const [name, setName] = useState(session.name());
+  const [gameId, setGameId] = useState<GameId>(() => {
+    const last = localStorage.getItem(LAST_GAME) as GameId | null;
+    return last && GAMES.some((g) => g.id === last && g.available) ? last : "holdem";
+  });
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const notice = useStore((s) => s.notice);
+  const connected = useStore((s) => s.connected);
+  const createBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => () => void clearNotice(), []);
 
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const n = name.trim();
+    if (!n) return setError("Type the name other players will see.");
+    setBusy(true);
+    setError("");
+    try {
+      localStorage.setItem(LAST_GAME, gameId);
+      const res = await createTable(n, gameId, CLIENT_GAMES[gameId]!.defaultSettings);
+      navigate(`/t/${res.code}`, true);
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  };
+
   const join = (e: React.FormEvent) => {
     e.preventDefault();
+    if (name.trim()) session.setName(name.trim());
     if (code.length === CODE_LENGTH) navigate(`/t/${code}`);
   };
-  const saveName = () => {
-    const n = name.trim().slice(0, 16);
-    session.setName(n);
-    setName(n);
-    setEditing(false);
+
+  const pickGame = (id: GameId) => {
+    setGameId(id);
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    createBtnRef.current?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
+    createBtnRef.current?.focus({ preventScroll: true });
   };
 
   return (
-    <section className="screen is-active" aria-label="Home">
-      <header className="topbar">
+    <section className="screen is-active landing" aria-label="Home">
+      <header className="topbar landing-topbar">
         <Brand />
-        <nav className="topnav">
-          <a href="/" className="is-on" onClick={(e) => e.preventDefault()}>Play</a>
-          <a href="#rules" onClick={(e) => { e.preventDefault(); openModal("ranks"); }}>Hand rankings</a>
-          <a href="#games" onClick={(e) => { e.preventDefault(); document.getElementById("games")?.scrollIntoView({ behavior: "smooth" }); }}>Games</a>
-        </nav>
-        <div className="spacer" />
-        {editing ? (
-          <form className="me-chip editing" onSubmit={(e) => { e.preventDefault(); saveName(); }}>
-            <input autoFocus value={name} maxLength={16} placeholder="Your name" onChange={(e) => setName(e.target.value)} onBlur={saveName} aria-label="Your name" />
-          </form>
-        ) : (
-          <button className="me-chip" onClick={() => setEditing(true)}>
-            <Avatar name={name || "You"} avatar={0} />
-            <span className="who">
-              <b>{name || "Guest"}</b>
-              <small>{name ? "Change name" : "Set your name"}</small>
-            </span>
-          </button>
-        )}
+        <button
+          type="button"
+          className="home-ranks-link"
+          onClick={() => openModal("ranks")}
+        >
+          <Icon name="cards" size={15} />
+          Hand rankings
+        </button>
       </header>
 
-      <main className="home">
+      <main className="landing-main">
         {notice && (
-          <div className="notice" role="status">
-            {notice}
-            <button onClick={clearNotice} aria-label="Dismiss"><Icon name="close" size={14} /></button>
+          <div className="notice home-notice" role="status">
+            <span>{notice}</span>
+            <button type="button" onClick={clearNotice} aria-label="Dismiss">
+              <Icon name="close" size={14} />
+            </button>
           </div>
         )}
-        <div className="hero">
-          <div>
-            <span className="eyebrow">Private tables · Up to 10 players</span>
-            <h1>
-              Pull up
-              <br />
-              a chair. <em>We'll&nbsp;deal.</em>
+
+        <section className="home-hero" aria-labelledby="home-headline">
+          <div className="home-hero-copy">
+            <span className="eyebrow">Private card rooms · No sign-up</span>
+            <h1 id="home-headline" className="home-headline">
+              Pull up a chair. <em>We’ll deal.</em>
             </h1>
-            <p className="lede">Start a card table in seconds and send your friends one link. New to poker? The table explains your hand and every choice as you play.</p>
-            <div className="hero-actions">
-              <button className="btn gold lg" onClick={() => navigate("/create")}>
-                Create a table <Icon name="arrow" />
-              </button>
-              <form className="join-box" onSubmit={join}>
-                <label htmlFor="joincode">Code</label>
+            <p className="home-lede">
+              Open a private table for Texas Hold’em, Bluff, or Joker and invite friends with a 6-letter code.
+            </p>
+
+            <form className="home-quickstart" onSubmit={create} noValidate>
+              <label className="home-field">
+                <span className="sr-only">Your name</span>
                 <input
-                  id="joincode"
-                  maxLength={CODE_LENGTH}
-                  placeholder="K7Q2XP"
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+                  className="text-input home-name-input"
+                  value={name}
+                  maxLength={MAX_NAME}
+                  placeholder="Your name"
+                  autoComplete="nickname"
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setError("");
+                  }}
                 />
-                <button className="btn sm" type="submit" disabled={code.length !== CODE_LENGTH}>
-                  Join
-                </button>
-              </form>
-            </div>
-            <div className="hero-meta">
-              <div><b>2–10</b>players per table</div>
-              <div><b>No sign-up</b>just a name</div>
-              <div><b>Free</b>play-money chips</div>
-            </div>
-          </div>
-          <div className="hero-art" ref={artRef} aria-hidden="true">
-            <div className="orbit" />
-            <div className="orbit o2" />
-            <div className="float c1" data-depth="18"><Card code="Qh" /></div>
-            <div className="float c2" data-depth="30"><Card code="As" /></div>
-            <div className="float c3" data-depth="22"><Card code="Kc" /></div>
-            <svg className="chip-big float" data-depth="40"><use href="#chip-art" /></svg>
-            <svg className="chip-big b2 float" data-depth="12"><use href="#chip-art" /></svg>
-          </div>
-        </div>
+              </label>
 
-        <div className="shelf-head" id="games">
-          <div>
-            <span className="eyebrow">The card room</span>
-            <h2>Pick a game</h2>
-          </div>
-        </div>
-        <div className="shelf">
-          {GAMES.map((g) =>
-            g.available ? (
-              <button key={g.id} className="game-tile featured" onClick={() => navigate("/create")}>
-                <GameTileBody g={g} />
+              <label className="home-field home-select-wrap">
+                <span className="sr-only">Game</span>
+                <select
+                  className="text-input home-game-select"
+                  value={gameId}
+                  aria-label="Game"
+                  onChange={(e) => setGameId(e.target.value as GameId)}
+                >
+                  {AVAILABLE_GAMES.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                ref={createBtnRef}
+                className="btn gold lg home-create-btn"
+                type="submit"
+                disabled={busy || !connected}
+              >
+                {busy ? "Setting up…" : !connected ? "Connecting…" : "Create table"}
+                <Icon name="arrow" />
               </button>
-            ) : (
-              <div key={g.id} className="game-tile soon">
-                <GameTileBody g={g} />
-              </div>
-            ),
-          )}
-        </div>
+            </form>
 
-        <div className="learn-strip">
-          <div className="learn-step"><span className="n">i.</span><h4>Create a table</h4><p>Pick the blinds and starting chips. Beginner help is on unless you turn it off.</p></div>
-          <div className="learn-step"><span className="n">ii.</span><h4>Share the code</h4><p>Friends open your link or type the six-letter code. Nobody needs an account.</p></div>
-          <div className="learn-step"><span className="n">iii.</span><h4>Learn while playing</h4><p>See your hand's name, how strong it is, and what each button does.</p></div>
-        </div>
-        <footer className="foot">Play-money only. No real money is ever involved.</footer>
+            {error && (
+              <p className="form-error home-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            <form className="home-join" onSubmit={join}>
+              <label htmlFor="home-join-code" className="home-join-label">
+                Have a code?
+              </label>
+              <input
+                id="home-join-code"
+                className="home-join-input"
+                maxLength={CODE_LENGTH}
+                placeholder="K7Q2XP"
+                autoComplete="off"
+                spellCheck={false}
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+              />
+              <button
+                className="btn sm home-join-btn"
+                type="submit"
+                disabled={code.length !== CODE_LENGTH}
+              >
+                Join
+              </button>
+            </form>
+          </div>
+
+          <div className="home-hero-visual" aria-hidden="true">
+            <div className="home-felt-glow" />
+            <div className="home-felt-ring" />
+            <div className="home-hero-fan">
+              {HERO_CARDS.map((c, idx) => (
+                <div className={`home-fan-slot home-fan-slot-${idx + 1}`} key={c}>
+                  <Card code={c} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="home-games" aria-labelledby="home-games-heading">
+          <div className="home-section-head">
+            <span className="eyebrow">The card room</span>
+            <h2 id="home-games-heading">Three games, one table link</h2>
+          </div>
+
+          <div className="home-tiles">
+            {AVAILABLE_GAMES.map((g) => {
+              const selected = gameId === g.id;
+              return (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={selected}
+                  className={"home-tile" + (selected ? " is-selected" : "")}
+                  onClick={() => pickGame(g.id)}
+                >
+                  <div className="home-tile-body">
+                    <div className="home-tile-top">
+                      <span className="eyebrow muted">{g.family}</span>
+                      {selected && <span className="home-tile-badge">Selected</span>}
+                    </div>
+                    <h3 className="home-tile-title">{g.name}</h3>
+                    <p className="home-tile-blurb">{g.blurb}</p>
+                    <div className="home-tile-meta">
+                      <span>
+                        {g.minPlayers}–{g.maxPlayers} players
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="home-tile-art" aria-hidden="true">
+                    {g.art.map((c) => (
+                      <Card key={c} code={c} />
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="home-steps-section" aria-labelledby="home-steps-heading">
+          <div className="home-section-head">
+            <span className="eyebrow">How it works</span>
+            <h2 id="home-steps-heading" className="sr-only">
+              How it works
+            </h2>
+          </div>
+          <ol className="home-steps">
+            {STEPS.map((step) => (
+              <li key={step.n} className="home-step">
+                <div className="home-step-head">
+                  <span className="home-step-num">{step.n}</span>
+                  <Icon name={step.icon} size={16} className="home-step-icon" />
+                </div>
+                <h3 className="home-step-title">{step.title}</h3>
+                <p className="home-step-body">{step.body}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <footer className="foot home-foot">
+          Play-money only. No real money is ever involved.
+        </footer>
       </main>
     </section>
-  );
-}
-
-function GameTileBody({ g }: { g: (typeof GAMES)[number] }) {
-  return (
-    <>
-      <span className="eyebrow muted">{g.family}</span>
-      <h3>{g.name}</h3>
-      <p>{g.blurb}</p>
-      <div className="tags">
-        {g.available ? <span className="tag live">Ready to play</span> : <span className="tag">Coming soon</span>}
-        <span className="tag">{g.minPlayers}–{g.maxPlayers} players</span>
-      </div>
-      <div className="tile-art">
-        {g.art.map((c) => (
-          <Card key={c} code={c} />
-        ))}
-      </div>
-    </>
   );
 }

@@ -83,11 +83,11 @@ export interface StartHandOptions {
 
 /* ------------------------------------------------------------------ helpers */
 
-type LogInput = LogEntry extends infer E ? (E extends LogEntry ? Omit<E, "seq"> : never) : never;
+type LogInput = LogEntry extends infer E ? (E extends LogEntry ? Omit<E, "seq" | "ts"> : never) : never;
 
 function log(s: HandState, e: LogInput): void {
   s.seq += 1;
-  s.log.push({ ...e, seq: s.seq } as LogEntry);
+  s.log.push({ ...e, seq: s.seq, ts: Date.now() } as LogEntry);
 }
 
 /** Players in clockwise order starting with the first seat strictly after `seat`. */

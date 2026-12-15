@@ -11,12 +11,3 @@ export const HAND_RANKS = [
   { name: "Straight Flush", blurb: "A straight with every card in the same suit.", ex: ["8s", "7s", "6s", "5s", "4s"], used: 5 },
   { name: "Royal Flush", blurb: "A-K-Q-J-10 all in one suit. The best hand there is.", ex: ["Ad", "Kd", "Qd", "Jd", "Td"], used: 5 },
 ];
-
-export const GLOSSARY = [
-  { term: "Blinds", text: "Two forced bets that start each hand, so there's always something to win." },
-  { term: "Dealer button", text: "Marks who deals. It moves one seat to the left each hand, and the blinds move with it." },
-  { term: "Flop, turn, river", text: "The shared cards: first 3, then 1, then 1, with a round of betting after each." },
-  { term: "Kicker", text: "Your highest card outside the hand itself. It settles ties: a pair of Kings with an Ace beats a pair of Kings with a Queen." },
-  { term: "All-in", text: "Betting every chip you have. If others bet more than you can match, you can only win the part you matched." },
-  { term: "Pot odds", text: "What a call costs compared with the size of the pot. A cheap call into a big pot is easier to justify." },
-];

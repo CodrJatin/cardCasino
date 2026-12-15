@@ -21,6 +21,8 @@ export interface RoomPlayer {
   avatar: number;
   isHost: boolean;
   connected: boolean;
+  /** Computer player run by the server. Sees only its own view, like a person would. */
+  bot?: boolean;
 }
 
 export interface ChatMessage {
@@ -65,6 +67,10 @@ export interface ClientToServer {
   /** Host ends the game and returns everyone to the waiting room. */
   "room:end": (ack: Ack) => void;
   "room:kick": (p: { playerId: string }, ack: Ack) => void;
+  /** Host adds a computer player to a free seat (removed with room:kick). */
+  "room:addBot": (ack: Ack) => void;
+  /** Host switches the table to another game. Only between hands/rounds; a running table starts the new game at once. */
+  "room:switchGame": (p: { gameId: GameId }, ack: Ack) => void;
   "room:rename": (p: { name: string }, ack: Ack) => void;
   "chat:send": (p: { text: string }) => void;
   /** A move in the running game (shape defined by the game). */

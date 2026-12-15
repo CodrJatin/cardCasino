@@ -14,12 +14,14 @@ Instructions for AI coding agents working in this repo.
 
 ## Project
 
-Deckhouse: private multiplayer card tables (Texas Hold'em first), joined by 6-letter code or
-link, up to 10 players, built for beginners. Hosted on Render as one Node web service.
+Deckhouse: private multiplayer card tables (Texas Hold'em, Bluff, Joker/Old Maid), joined by
+6-letter code or link, up to 10 players, optional bots, built for beginners. Hosted on Render as
+one Node web service.
 
 - `shared/` – contracts used by client and server (protocol, game catalog, cards, evaluator).
-- `server/` – Express + Socket.IO. `rooms.ts` handles rooms/seats/chat/reconnect;
-  `games/<id>/` holds each game (`engine.ts` pure logic, `module.ts` timers/stacks/pacing).
+- `server/` – Express + Socket.IO. `rooms.ts` handles rooms/seats/chat/reconnect and drives
+  bots; `games/<id>/` holds each game (`engine.ts` pure logic, `module.ts` timers/stacks,
+  `bot.ts` bot brain). `games/turnGame.ts` is the base for turn-by-turn games.
 - `client/` – React 18 + Vite. `screens/` for app screens, `games/<id>/` for each game's table UI.
 - `mock/` – the approved static mock-up; reference for visual design, not shipped.
 
@@ -42,7 +44,14 @@ Run `npm run typecheck` and `npm test` before calling work done.
 - Game logic stays pure and tested (`engine.ts` + `*.test.ts`); keep IO/timers in `module.ts`.
 - New game: types in `shared/<game>/`, `GameModule` in `server/games/<game>/` + registry,
   `Table` and `SettingsForm` in `client/src/games/<game>/` + `CLIENT_GAMES`, then set
-  `available: true` in `shared/games.ts`.
+  `available: true` in `shared/games.ts`. Build tables on `TableShell` (feed, leave confirm,
+  host menu) and use `NextRound` so the host confirms each new hand/round.
+- Bots get only `viewFor(botId)`; never read engine state in a bot. Keep them human: random
+  slips, think time, no perfect play.
+- Cards: use `Card`/`MiniCard` from `client/src/components/Card.tsx`; the art lives in
+  `components/deck/`. Check changes at `/dev/cards`.
+- Beginner help is hand names and the hand-rankings sheet only; no tips, odds or stats panels.
+- Every log entry carries `ts` so the feed can merge moves and chat in one timeline.
 - UI: follow the existing design system in `client/src/styles/app.css` (ink surfaces, gold
   `#e0b062`, Fraunces + Manrope). Keep beginner helpers in plain language. Check desktop and
   375px mobile.

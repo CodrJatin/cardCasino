@@ -15,7 +15,6 @@ interface Props {
   waitingFor: string | null;
   deadline: number | null;
   skew: number;
-  helpers: boolean;
   /** Changes every turn so local state resets. */
   turnKey: string;
   /** Chips behind for the viewer. */
@@ -24,7 +23,7 @@ interface Props {
 
 const round = (v: number, step: number) => Math.round(v / step) * step;
 
-export function ActionBar({ legal, myTurn, currentBet, potNow, bigBlind, waitingFor, deadline, skew, helpers, turnKey, myStack }: Props) {
+export function ActionBar({ legal, myTurn, currentBet, potNow, bigBlind, waitingFor, deadline, skew, turnKey, myStack }: Props) {
   const active = myTurn && !!legal;
   const L = legal;
   const toCall = L?.callAmount ?? 0;
@@ -157,33 +156,14 @@ export function ActionBar({ legal, myTurn, currentBet, potNow, bigBlind, waiting
         <button className={"act fold" + (confirmFold ? " confirm" : "")} onClick={fold} disabled={!active || busy}>
           <kbd>F</kbd>
           {confirmFold ? <>Fold anyway?<small>Checking is free</small></> : "Fold"}
-          {helpers && <span className="tip"><b>Fold</b>Give up this hand. You lose nothing more, but you can't win the pot.</span>}
         </button>
         <button className="act call" onClick={call} disabled={!active || busy}>
           <kbd>C</kbd>
           {callLabel}
-          {helpers && (
-            <span className="tip">
-              {L && !L.canCheck ? (
-                <><b>Call {fmt(toCall)}</b>Match the current bet to stay in and see what happens next.</>
-              ) : (
-                <><b>Check</b>Pass without betting. Nobody has bet yet, so staying in is free.</>
-              )}
-            </span>
-          )}
         </button>
         <button className="act raise" onClick={raise} disabled={!active || busy || !L?.canRaise}>
           <kbd>R</kbd>
           {L?.canRaise ? `${raiseVerb} ${fmt(amt)}` : L?.raiseKind === "bet" ? "Bet" : "Raise"}
-          {helpers && (
-            <span className="tip">
-              {L?.raiseKind === "bet" ? (
-                <><b>Bet</b>Put chips in first. Everyone else has to match your bet or fold.</>
-              ) : (
-                <><b>Raise</b>Put in more than the current bet. Everyone else has to match it or fold.</>
-              )}
-            </span>
-          )}
         </button>
       </div>
     </div>

@@ -17,7 +17,7 @@ export function SettingsModal({ room }: { room: RoomView }) {
     setBusy(true);
     try {
       await actions.settings(settings, tableName.trim() || undefined);
-      toast(playing ? "Saved. Changes apply from the next hand." : "Settings saved");
+      toast(playing ? `Saved. Changes apply from the next ${room.gameId === "holdem" ? "hand" : "round"}.` : "Settings saved");
       closeModal();
     } catch (e) {
       toast((e as Error).message);
@@ -32,7 +32,13 @@ export function SettingsModal({ room }: { room: RoomView }) {
           <div>
             <span className="eyebrow">Host</span>
             <h2>Table settings</h2>
-            <p>{playing ? "Blinds and the timer change from the next hand. Starting chips only affect new players and rebuys." : "Everyone at the table will see the new settings."}</p>
+            <p>
+              {!playing
+                ? "Everyone at the table will see the new settings."
+                : room.gameId === "holdem"
+                  ? "Blinds and the timer change from the next hand. Starting chips only affect new players and rebuys."
+                  : "Changes apply from the next round."}
+            </p>
           </div>
           <button className="icon-btn" onClick={closeModal} aria-label="Close"><Icon name="close" /></button>
         </div>

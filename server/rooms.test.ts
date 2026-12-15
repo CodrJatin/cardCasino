@@ -4,6 +4,9 @@ import type { ChatMessage, ClientToServer, JoinResult, RoomView, ServerToClient 
 import type { HoldemView } from "../shared/holdem/types";
 import { createServer, type AppServer } from "./app";
 import { timing } from "./games/holdem/module";
+import { turnTiming } from "./games/turnGame";
+import type { BluffView } from "../shared/bluff/types";
+import type { JokerView } from "../shared/joker/types";
 
 type Client = Socket<ServerToClient, ClientToServer>;
 
@@ -242,7 +245,7 @@ describe("rooms", () => {
 
 describe("holdem integration", () => {
   it("plays a full hand with 3 players, conserving chips and hiding hole cards", async () => {
-    Object.assign(timing, { firstHand: 20, advance: 10, runout: 10, nextHand: 60_000, nextHandUncontested: 60_000 });
+    Object.assign(timing, { firstHand: 20, advance: 10, runout: 10 });
     const stack = 1000;
     const { c: a, res } = await createRoom("Ann", { startingStack: stack, bigBlind: 20, turnSeconds: 0 });
     const { c: b } = await joinRoom(res.code, "Ben");
@@ -294,4 +297,133 @@ describe("holdem integration", () => {
       expect(p.games.some((g) => g.hand?.players.find((x) => x.id === me)?.cards?.length === 2)).toBe(true);
     }
   }, 15000);
+
+  it("waits for the host to deal, then bots play hands on their own", async () => {
+    Object.assign(timing, { firstHand: 20, advance: 5, runout: 5 });
+    const stack = 1000;
+    const { c: host, res } = await createRoom("Ann", { startingStack: stack, bigBlind: 20, turnSeconds: 0 });
+    const room = server.rooms.rooms.get(res.code)!;
+    // Speed bots up for the test.
+    const brain = room.module.bot!;
+    const fast = { decide: (v: unknown, id: string, mem: Record<string, any>) => { const d = brain.decide(v, id, mem); return d && { ...d, thinkMs: 1 }; } };
+    (room as any).module = { ...room.module, bot: fast };
+
+    for (let i = 0; i < 3; i++) expect((await call(host.s, "room:addBot")).ok).toBe(true);
+    await waitFor(() => host.room!.players.length === 4);
+    expect(host.room!.players.filter((p) => p.bot).length).toBe(3);
+
+    // The host folds or checks; bots decide themselves.
+    host.s.on("game:state", (raw) => {
+      const v = raw as HoldemView;
+      const legal = v.hand?.you?.legal;
+      if (v.phase === "hand" && v.hand?.toActId === res.playerId && legal) host.s.emit("game:action", legal.canCheck ? { type: "check" } : { type: "fold" }, () => {});
+    });
+
+    expect((await call(host.s, "room:start")).ok).toBe(true);
+    for (let hand = 1; hand <= 4; hand++) {
+      await waitFor(() => host.game?.phase === "between" && host.game.hand?.handNo === hand, 8000, `hand ${hand}`);
+      const v = host.game!;
+      expect(Object.values(v.stacks).reduce((s, n) => s + n, 0)).toBe(4 * stack);
+      // No auto-deal: still between hands a moment later.
+      await new Promise((r) => setTimeout(r, 60));
+      expect(host.game!.phase).toBe("between");
+      if (v.canDeal) expect((await call(host.s, "game:command", { type: "deal" })).ok).toBe(true);
+      else break;
+    }
+    // A non-host can't deal while the host is here.
+    const { c: guest } = await joinRoom(res.code, "Bo");
+    await waitFor(() => guest.game !== null);
+    if (host.game!.phase === "between") expect((await call(guest.s, "game:command", { type: "deal" })).ok).toBe(false);
+  }, 30000);
+});
+
+/* ---------------- Bluff & Joker with bots ---------------- */
+
+function fastBots(code: string) {
+  const room = server.rooms.rooms.get(code)!;
+  const brain = room.module.bot!;
+  (room as any).module = {
+    ...room.module,
+    bot: { decide: (v: unknown, id: string, mem: Record<string, any>) => { const d = brain.decide(v, id, mem); return d && { ...d, thinkMs: 1 }; } },
+  };
+}
+
+describe("turn games with bots", () => {
+  it("plays Bluff to a winner, then the host deals again", async () => {
+    turnTiming.dealing = 10;
+    const { c: host, res } = await createRoom("Ann", { turnSeconds: 0 });
+    await call(host.s, "room:settings", { settings: { turnSeconds: 0, maxPlayers: 6 } });
+    // createRoom makes a Hold'em table; make a Bluff one directly instead.
+    host.s.emit("room:leave");
+    const made = await call<any>(host.s, "room:create", { name: "Ann", gameId: "bluff", settings: { turnSeconds: 0 } });
+    expect(made.ok).toBe(true);
+    fastBots(made.code);
+    for (let i = 0; i < 3; i++) expect((await call(host.s, "room:addBot")).ok).toBe(true);
+    host.s.on("game:state", (raw) => {
+      const v = raw as BluffView;
+      if (v.phase !== "playing" || v.turnId !== made.playerId || !v.you) return;
+      const a = v.you.mustLead ? { type: "play", cards: [v.you.hand[0]], rank: v.you.hand[0][0] } : { type: "pass" };
+      host.s.emit("game:action", a, () => {});
+    });
+    expect((await call(host.s, "room:start")).ok).toBe(true);
+    await waitFor(() => (host.game as any)?.phase === "over", 20000, "bluff game over");
+    const v = host.game as unknown as BluffView;
+    expect(v.winnerId).not.toBeNull();
+    expect(v.canDeal).toBe(true);
+    // Settings changed between games apply to the next deal.
+    expect((await call(host.s, "room:settings", { settings: { decks: 2, turnSeconds: 0, maxPlayers: 8 } })).ok).toBe(true);
+    expect((await call(host.s, "game:command", { type: "deal" })).ok).toBe(true);
+    await waitFor(() => (host.game as any)?.gameNo === 2);
+    expect((host.game as unknown as BluffView).decks).toBe(2);
+    void res;
+  }, 30000);
+
+  it("plays Joker until someone is left with the joker", async () => {
+    turnTiming.dealing = 10;
+    const { c: host } = await createRoom("Ann");
+    host.s.emit("room:leave");
+    const made = await call<any>(host.s, "room:create", { name: "Ann", gameId: "joker", settings: { turnSeconds: 0 } });
+    expect(made.ok).toBe(true);
+    fastBots(made.code);
+    for (let i = 0; i < 4; i++) expect((await call(host.s, "room:addBot")).ok).toBe(true);
+    host.s.on("game:state", (raw) => {
+      const v = raw as JokerView;
+      if (v.phase === "playing" && v.you?.canDraw) host.s.emit("game:action", { type: "draw", index: 0 }, () => {});
+    });
+    expect((await call(host.s, "room:start")).ok).toBe(true);
+    await waitFor(() => (host.game as any)?.phase === "over", 20000, "joker game over");
+    const v = host.game as unknown as JokerView;
+    expect(v.players.filter((p) => p.count > 0).length).toBeLessThanOrEqual(1);
+    // Hidden cards never leak: the host only ever sees its own hand.
+    expect(JSON.stringify(v.players)).not.toMatch(/hand/);
+  }, 30000);
+
+  it("lets the host switch games between rounds, but not mid-round", async () => {
+    turnTiming.dealing = 10;
+    const { c: host } = await createRoom("Ann");
+    host.s.emit("room:leave");
+    const made = await call<any>(host.s, "room:create", { name: "Ann", gameId: "joker", settings: { turnSeconds: 0 } });
+    fastBots(made.code);
+    for (let i = 0; i < 2; i++) expect((await call(host.s, "room:addBot")).ok).toBe(true);
+    // In the lobby a switch just changes the game.
+    expect((await call(host.s, "room:switchGame", { gameId: "bluff" })).ok).toBe(true);
+    await waitFor(() => host.room?.gameId === "bluff");
+    expect((await call(host.s, "room:switchGame", { gameId: "joker" })).ok).toBe(true);
+    await waitFor(() => host.room?.gameId === "joker");
+    fastBots(made.code); // the switch brought back the real (human-paced) module
+    host.s.on("game:state", (raw) => {
+      const v = raw as JokerView;
+      if (v.game === "joker" && v.phase === "playing" && v.you?.canDraw) host.s.emit("game:action", { type: "draw", index: 0 }, () => {});
+    });
+    expect((await call(host.s, "room:start")).ok).toBe(true);
+    await waitFor(() => (host.game as any)?.phase === "playing");
+    const refused = await call<any>(host.s, "room:switchGame", { gameId: "holdem" });
+    expect(refused.ok).toBe(false);
+    expect(refused.error).toMatch(/round/);
+    await waitFor(() => (host.game as any)?.phase === "over", 20000, "joker game over");
+    expect((await call(host.s, "room:switchGame", { gameId: "holdem" })).ok).toBe(true);
+    await waitFor(() => host.room?.gameId === "holdem" && (host.game as any)?.game === "holdem");
+    expect(host.room?.status).toBe("playing");
+    expect(host.room?.players.length).toBe(3);
+  }, 30000);
 });

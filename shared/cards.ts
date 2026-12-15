@@ -3,6 +3,11 @@ export type Suit = "s" | "h" | "d" | "c";
 export type Rank = "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "T" | "J" | "Q" | "K" | "A";
 export type Card = `${Rank}${Suit}`;
 
+/** Jokers (used by Joker / Old Maid): "XR" red joker, "XB" black joker. Not part of freshDeck(). */
+export type Joker = "XR" | "XB";
+export type AnyCard = Card | Joker;
+export const isJoker = (c: string): c is Joker => c === "XR" || c === "XB";
+
 export const RANKS: readonly Rank[] = ["2", "3", "4", "5", "6", "7", "8", "9", "T", "J", "Q", "K", "A"];
 export const SUITS: readonly Suit[] = ["s", "h", "d", "c"];
 
@@ -17,7 +22,7 @@ export const rankOf = (c: Card) => c[0] as Rank;
 export const suitOf = (c: Card) => c[1] as Suit;
 /** 2..14 (Ace high). */
 export const rankValue = (c: Card) => RANKS.indexOf(rankOf(c)) + 2;
-export const isRed = (c: Card) => suitOf(c) === "h" || suitOf(c) === "d";
+export const isRed = (c: AnyCard) => (isJoker(c) ? c === "XR" : suitOf(c) === "h" || suitOf(c) === "d");
 export const rankLabel = (r: Rank) => (r === "T" ? "10" : r);
 
 export function freshDeck(): Card[] {

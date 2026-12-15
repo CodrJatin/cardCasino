@@ -107,13 +107,13 @@ export interface HandResult {
 }
 
 export type LogEntry =
-  | { seq: number; kind: "hand-start"; handNo: number; buttonSeat: number }
-  | { seq: number; kind: "blind"; playerId: string; blind: "sb" | "bb"; amount: number }
-  | { seq: number; kind: "action"; playerId: string; action: HoldemActionType; amount?: number; allIn: boolean }
-  | { seq: number; kind: "street"; street: "flop" | "turn" | "river"; cards: Card[] }
-  | { seq: number; kind: "return"; playerId: string; amount: number }
-  | { seq: number; kind: "show"; playerId: string; cards: Card[]; handName: string }
-  | { seq: number; kind: "win"; playerId: string; amount: number; handName: string | null; potIndex: number };
+  | { seq: number; ts: number; kind: "hand-start"; handNo: number; buttonSeat: number }
+  | { seq: number; ts: number; kind: "blind"; playerId: string; blind: "sb" | "bb"; amount: number }
+  | { seq: number; ts: number; kind: "action"; playerId: string; action: HoldemActionType; amount?: number; allIn: boolean }
+  | { seq: number; ts: number; kind: "street"; street: "flop" | "turn" | "river"; cards: Card[] }
+  | { seq: number; ts: number; kind: "return"; playerId: string; amount: number }
+  | { seq: number; ts: number; kind: "show"; playerId: string; cards: Card[]; handName: string }
+  | { seq: number; ts: number; kind: "win"; playerId: string; amount: number; handName: string | null; potIndex: number };
 
 /** Hand-level view produced by the engine for one viewer. */
 export interface HandView {
@@ -153,6 +153,8 @@ export interface HoldemView {
   serverNow: number;
   /** Epoch ms when the next hand starts (phase "between"). */
   nextHandAt: number | null;
+  /** True when the host could deal a new hand right now (between hands, 2+ players with chips). */
+  canDeal: boolean;
   /** Current hand, or the last finished hand while phase is "between". */
   hand: HandView | null;
 }

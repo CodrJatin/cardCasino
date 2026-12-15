@@ -5,8 +5,14 @@
 import type { ComponentType } from "react";
 import type { GameId, RoomView } from "../../../shared/protocol";
 import { DEFAULT_HOLDEM_SETTINGS, type HoldemSettings } from "../../../shared/holdem/types";
+import { DEFAULT_BLUFF_SETTINGS, type BluffSettings } from "../../../shared/bluff/types";
+import { DEFAULT_JOKER_SETTINGS, type JokerSettings } from "../../../shared/joker/types";
 import { HoldemSettingsForm, holdemSummary } from "./holdem/SettingsForm";
 import { HoldemTable } from "./holdem/Table";
+import { BluffSettingsForm, bluffSummary } from "./bluff/SettingsForm";
+import { BluffTable } from "./bluff/Table";
+import { JokerSettingsForm, jokerSummary } from "./joker/SettingsForm";
+import { JokerTable } from "./joker/Table";
 
 export interface ClientGame<S = any> {
   defaultSettings: S;
@@ -14,6 +20,8 @@ export interface ClientGame<S = any> {
   SettingsForm: ComponentType<{ value: S; onChange: (s: S) => void; minSeats?: number }>;
   summary: (s: S) => [string, string][];
   Table: ComponentType<{ room: RoomView }>;
+  /** The server can seat computer players for this game. */
+  bots: boolean;
 }
 
 export const CLIENT_GAMES: Partial<Record<GameId, ClientGame>> = {
@@ -23,5 +31,22 @@ export const CLIENT_GAMES: Partial<Record<GameId, ClientGame>> = {
     SettingsForm: HoldemSettingsForm,
     summary: holdemSummary,
     Table: HoldemTable,
+    bots: true,
   } satisfies ClientGame<HoldemSettings>,
+  bluff: {
+    defaultSettings: DEFAULT_BLUFF_SETTINGS,
+    maxPlayers: (s: BluffSettings) => s.maxPlayers,
+    SettingsForm: BluffSettingsForm,
+    summary: bluffSummary,
+    Table: BluffTable,
+    bots: true,
+  } satisfies ClientGame<BluffSettings>,
+  joker: {
+    defaultSettings: DEFAULT_JOKER_SETTINGS,
+    maxPlayers: (s: JokerSettings) => s.maxPlayers,
+    SettingsForm: JokerSettingsForm,
+    summary: jokerSummary,
+    Table: JokerTable,
+    bots: true,
+  } satisfies ClientGame<JokerSettings>,
 };

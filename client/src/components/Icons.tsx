@@ -21,6 +21,10 @@ const SPRITE = `
 <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
 <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+<symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 18.5V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+<symbol id="i-bot" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5"/></g></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-cards" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="4" width="11" height="15" rx="2" transform="rotate(8 13.5 11.5)"/><rect x="4" y="5" width="11" height="15" rx="2"/></g></symbol>
 <symbol id="i-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></g></symbol>
 <symbol id="chip-art" viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="48" fill="#141a24"/>
@@ -36,7 +40,7 @@ export function Sprite() {
 
 export type IconName =
   | "logo" | "copy" | "link" | "share" | "book" | "sound" | "mute" | "gear" | "leave" | "panel"
-  | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi";
+  | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards";
 
 export function Icon({ name, className, size }: { name: IconName; className?: string; size?: number }) {
   return (

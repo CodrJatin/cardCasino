@@ -1,10 +1,14 @@
 import type { GameId } from "../../shared/protocol";
 import type { GameModule } from "./types";
 import { holdemModule } from "./holdem/module";
+import { bluffModule } from "./bluff/module";
+import { jokerModule } from "./joker/module";
 
-/** Server-side game implementations. Add bluff/joker modules here as they are built. */
+/** Server-side game implementations. */
 const MODULES: Partial<Record<GameId, GameModule<any>>> = {
   holdem: holdemModule,
+  bluff: bluffModule,
+  joker: jokerModule,
 };
 
 /** The module for a game id, or null if the id is unknown / not implemented yet. */

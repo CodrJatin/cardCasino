@@ -77,7 +77,9 @@ socket.on("room:state", (room) => {
   const byId = new Map<number, ChatMessage>();
   for (const m of [...state.chat, ...room.chat]) byId.set(m.id, m);
   const chat = [...byId.values()].sort((a, b) => a.id - b.id).slice(-80);
-  set({ room, chat });
+  // A different game means the old game view no longer fits the table that will render it.
+  const switched = state.room && state.room.code === room.code && state.room.gameId !== room.gameId;
+  set(switched ? { room, chat, game: null } : { room, chat });
 });
 socket.on("game:state", (game) => {
   const now = (game as { serverNow?: number })?.serverNow;
@@ -146,6 +148,8 @@ export const actions = {
   end: () => request((ack) => socket.emit("room:end", ack)),
   settings: (settings: unknown, tableName?: string) => request((ack) => socket.emit("room:settings", { settings, tableName }, ack)),
   kick: (playerId: string) => request((ack) => socket.emit("room:kick", { playerId }, ack)),
+  addBot: () => request((ack) => socket.emit("room:addBot", ack)),
+  switchGame: (gameId: GameId) => request((ack) => socket.emit("room:switchGame", { gameId }, ack)),
   rename: (name: string) => request((ack) => socket.emit("room:rename", { name }, ack)),
   chat: (text: string) => socket.emit("chat:send", { text }),
   game: (action: unknown) => request((ack) => socket.emit("game:action", action, ack)),

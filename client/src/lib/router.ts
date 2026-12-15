@@ -22,10 +22,11 @@ export function usePath() {
   );
 }
 
-export type Route = { name: "home" } | { name: "create" } | { name: "table"; code: string };
+export type Route = { name: "home" } | { name: "create" } | { name: "cards" } | { name: "table"; code: string };
 
 export function parseRoute(path: string): Route {
   if (path === "/create") return { name: "create" };
+  if (path === "/dev/cards") return { name: "cards" };
   const m = path.match(/^\/t\/([A-Za-z0-9]{4,8})\/?$/);
   if (m) return { name: "table", code: m[1].toUpperCase() };
   return { name: "home" };

@@ -2,13 +2,13 @@ import { useMemo } from "react";
 import { evaluate } from "../../../shared/evaluator";
 import type { HoldemView } from "../../../shared/holdem/types";
 import type { Card as CardCode } from "../../../shared/cards";
-import { GLOSSARY, HAND_RANKS } from "../games/holdem/ranks";
+import { HAND_RANKS } from "../games/holdem/ranks";
 import { useStore } from "../lib/store";
 import { closeModal, useUI } from "../lib/ui";
 import { Card } from "./Card";
 import { Icon } from "./Icons";
 
-/** "Which hands win" — reference sheet; highlights the viewer's current hand when at a table. */
+/** Hand rankings sheet; highlights the viewer's current hand when at a table. */
 export function RankingsModal() {
   const open = useUI((s) => s.modal === "ranks");
   const game = useStore((s) => s.game) as HoldemView | null;
@@ -24,8 +24,8 @@ export function RankingsModal() {
       <div className="modal">
         <div className="modal-head">
           <div>
-            <span className="eyebrow">Learn</span>
-            <h2>Which hands win</h2>
+            <span className="eyebrow">Texas Hold'em</span>
+            <h2>Hand rankings</h2>
             <p>Make the best five-card hand from your 2 cards plus the 5 shared cards. A hand higher on this list always wins. Suits never break ties.</p>
           </div>
           <button className="icon-btn" onClick={closeModal} aria-label="Close">
@@ -47,14 +47,6 @@ export function RankingsModal() {
                 </div>
               </div>
             ))}
-        </div>
-        <div className="glossary">
-          {GLOSSARY.map((g) => (
-            <div key={g.term}>
-              <b>{g.term}</b>
-              {g.text}
-            </div>
-          ))}
         </div>
       </div>
     </div>

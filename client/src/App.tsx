@@ -1,12 +1,13 @@
 import { useEffect } from "react";
 import { Sprite, Icon } from "./components/Icons";
 import { RankingsModal } from "./components/RankingsModal";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { parseRoute, usePath } from "./lib/router";
 import { useStore } from "./lib/store";
 import { closeModal, useUI } from "./lib/ui";
 import { Home } from "./screens/Home";
-import { Create } from "./screens/Create";
 import { TableRoute } from "./screens/TableRoute";
+import { DeckPreview } from "./screens/DeckPreview";
 
 export function App() {
   const route = parseRoute(usePath());
@@ -24,10 +25,11 @@ export function App() {
     <>
       <Sprite />
       <div className="ambient" />
-      {route.name === "home" && <Home />}
-      {route.name === "create" && <Create />}
+      {(route.name === "home" || route.name === "create") && <Home />}
       {route.name === "table" && <TableRoute code={route.code} />}
+      {route.name === "cards" && <DeckPreview />}
       <RankingsModal />
+      <ConfirmDialog />
       {everConnected && !connected && (
         <div className="net-banner" role="status">
           <Icon name="wifi" /> Reconnecting<span className="waiting-dots"><i /><i /><i /></span>

@@ -68,10 +68,10 @@ export function HoldemSettingsForm({ value, onChange, minSeats = 2 }: { value: H
       </div>
       <div className="toggle-row">
         <div>
-          <b>Beginner help</b>
-          <small>Shows your hand's name, how strong it is, and tips for each choice. Each player can switch it off for themselves.</small>
+          <b>Hand names</b>
+          <small>Shows each player the name of their best hand (like "Two Pair") as cards come out.</small>
         </div>
-        <button type="button" className="switch" role="switch" aria-checked={value.beginnerHelp} aria-label="Beginner help" onClick={() => set({ beginnerHelp: !value.beginnerHelp })} />
+        <button type="button" className="switch" role="switch" aria-checked={value.beginnerHelp} aria-label="Hand names" onClick={() => set({ beginnerHelp: !value.beginnerHelp })} />
       </div>
     </>
   );
@@ -84,6 +84,6 @@ export function holdemSummary(s: HoldemSettings): [string, string][] {
     ["Blinds", `${s.smallBlind} / ${s.bigBlind}`],
     ["Time to act", s.turnSeconds ? `${s.turnSeconds} seconds` : "No limit"],
     ["Rebuys", s.allowRebuy ? "Allowed" : "Off"],
-    ["Beginner help", s.beginnerHelp ? "On" : "Off"],
+    ["Hand names", s.beginnerHelp ? "Shown" : "Hidden"],
   ];
 }
