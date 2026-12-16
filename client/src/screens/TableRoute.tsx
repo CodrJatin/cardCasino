@@ -7,6 +7,7 @@ import { CLIENT_GAMES } from "../games/registry";
 import { navigate } from "../lib/router";
 import { session } from "../lib/session";
 import { joinTable, peekTable, useStore } from "../lib/store";
+import { toast } from "../lib/ui";
 import { Lobby } from "./Lobby";
 
 /** /t/CODE — joins (or re-joins) the table, then shows the lobby or the running game. */
@@ -26,8 +27,25 @@ export function TableRoute({ code }: { code: string }) {
   return <JoinGate code={code} connected={connected} />;
 }
 
+/** Room notices (joins, leaves, host changes) aren't in the chat any more: show new ones as a brief toast. */
+function useRoomNotices() {
+  const chat = useStore((s) => s.chat);
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    const last = chat[chat.length - 1]?.id ?? 0;
+    if (seen.current === null) {
+      seen.current = last; // history from joining: already happened
+      return;
+    }
+    const fresh = chat.filter((m) => m.id > seen.current! && m.kind === "system");
+    seen.current = Math.max(seen.current, last);
+    if (fresh.length) toast(fresh[fresh.length - 1].text);
+  }, [chat]);
+}
+
 function InRoom() {
   const room = useStore((s) => s.room)!;
+  useRoomNotices();
   const [shuffling, setShuffling] = useState(false);
   const prev = useRef(room.status);
   useEffect(() => {

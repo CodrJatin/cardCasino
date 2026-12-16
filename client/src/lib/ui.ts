@@ -75,7 +75,7 @@ export async function copyText(text: string, done = "Copied") {
 export async function shareInvite(url: string, tableName: string) {
   if (navigator.share) {
     try {
-      await navigator.share({ title: tableName, text: `Join my card table on Deckhouse`, url });
+      await navigator.share({ title: tableName, text: `Join my card table on cardCasino`, url });
       return;
     } catch {
       /* cancelled */

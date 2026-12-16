@@ -9,7 +9,7 @@ import { session } from "../lib/session";
 import { clearNotice, createTable, useStore } from "../lib/store";
 import { openModal } from "../lib/ui";
 
-const LAST_GAME = "deckhouse:lastGame";
+const LAST_GAME = "cardcasino:lastGame";
 const HERO_CARDS = ["9c", "Qd", "As", "Kh", "XR"] as const;
 const AVAILABLE_GAMES = GAMES.filter((g) => g.available);
 

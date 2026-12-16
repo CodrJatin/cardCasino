@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { GameId, RoomView } from "../../../shared/protocol";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { GameId, RoomPlayer, RoomView } from "../../../shared/protocol";
 import { GAMES, gameInfo } from "../../../shared/games";
 import { useMedia } from "../lib/hooks";
 import { inviteUrl, navigate } from "../lib/router";
@@ -7,6 +7,7 @@ import { actions, leaveTable, setPrefs, useStore } from "../lib/store";
 import { askConfirm, copyText, openModal, toast, useUI } from "../lib/ui";
 import { Feed, type FeedItem } from "./Feed";
 import { Brand, Icon } from "./Icons";
+import { PlayersPanel } from "./PlayersPanel";
 import { SettingsModal } from "./SettingsModal";
 
 export interface TableShellProps {
@@ -27,11 +28,13 @@ export interface TableShellProps {
   leaveWarning?: string;
   /** Whether this game supports bots (shows "Add a bot" to the host). */
   bots?: boolean;
+  /** Second line for each player in the Players tab (chips, cards left…). */
+  playerMeta?: (p: RoomPlayer) => ReactNode;
   className?: string;
 }
 
 /** Shared frame for every game's table: top bar, menu, leave confirmation, feed (log + chat) and layout. */
-export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWarning, bots, className = "" }: TableShellProps) {
+export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWarning, bots, playerMeta, className = "" }: TableShellProps) {
   const meId = useStore((s) => s.me?.playerId);
   const prefs = useStore((s) => s.prefs);
   const unread = useStore((s) => s.unread);
@@ -40,11 +43,19 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
   const [railOpen, setRailOpen] = useState(true);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [tab, setTab] = useState<"chat" | "players">("chat");
   const isHost = room.hostId === meId;
   const phase = useStore((s) => (s.game as { phase?: string } | null)?.phase);
   /** Hands/rounds in progress can't be abandoned by a game switch. */
   const midRound = phase === "hand" || phase === "dealing" || phase === "playing";
-  const feedVisible = narrow ? drawerOpen : railOpen;
+  const panelVisible = narrow ? drawerOpen : railOpen;
+  const feedVisible = panelVisible && tab === "chat";
+  /** Enter on the table: make sure the chat is on screen before the box is focused. */
+  const showChat = useCallback(() => {
+    setTab("chat");
+    if (narrow) setDrawerOpen(true);
+    else setRailOpen(true);
+  }, [narrow]);
 
   useEffect(() => {
     if (!narrow) setDrawerOpen(false);
@@ -146,9 +157,9 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
           </div>
           <button
             className="icon-btn feed-toggle"
-            title={feedVisible ? "Hide table chat" : "Show table chat"}
-            aria-label="Table chat and moves"
-            aria-expanded={feedVisible}
+            title={panelVisible ? "Hide chat and players" : "Show chat and players"}
+            aria-label="Table chat and players"
+            aria-expanded={panelVisible}
             onClick={() => (narrow ? setDrawerOpen((o) => !o) : setRailOpen((o) => !o))}
           >
             <Icon name="chat" />
@@ -160,14 +171,38 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
         <div className="stage">{stage}</div>
         <div className="dock">{dock}</div>
 
-        <aside className={"rail feed-rail" + (narrow ? " drawer" : "") + (drawerOpen ? " is-open" : "")} aria-label="Moves and chat">
-          {narrow && (
-            <div className="drawer-head">
-              <b>Table</b>
+        <aside className={"rail feed-rail" + (narrow ? " drawer" : "") + (drawerOpen ? " is-open" : "")} aria-label="Chat and players">
+          <div className="rail-head">
+            <div className="rail-tabs" role="tablist">
+              <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "is-on" : ""} onClick={() => setTab("chat")}>
+                Chat{unread > 0 && tab !== "chat" && <span className="dot" />}
+              </button>
+              <button role="tab" aria-selected={tab === "players"} className={tab === "players" ? "is-on" : ""} onClick={() => setTab("players")}>
+                Players <span className="tab-count">{room.players.length}</span>
+              </button>
+            </div>
+            {narrow && (
               <button className="icon-btn" aria-label="Close" onClick={() => setDrawerOpen(false)}><Icon name="close" /></button>
+            )}
+          </div>
+          <div className="rail-body" hidden={tab !== "chat"}>
+            <Feed room={room} items={feed} active={feedVisible} onWantFocus={showChat} />
+          </div>
+          {tab === "players" && (
+            <div className="rail-body">
+              <PlayersPanel
+                room={room}
+                meta={playerMeta}
+                footer={
+                  isHost && bots ? (
+                    <button className="btn sm ghost add-bot" disabled={full} onClick={() => actions.addBot().catch((e: Error) => toast(e.message))}>
+                      <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
+                    </button>
+                  ) : null
+                }
+              />
             </div>
           )}
-          <Feed room={room} items={feed} active={feedVisible} />
         </aside>
         {narrow && drawerOpen && <div className="drawer-scrim" onClick={() => setDrawerOpen(false)} />}
       </div>

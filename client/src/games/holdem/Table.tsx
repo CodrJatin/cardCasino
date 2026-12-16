@@ -10,14 +10,14 @@ import { NextRound } from "../../components/NextRound";
 import { SeatPod } from "../../components/SeatPod";
 import { Shuffle } from "../../components/Shuffle";
 import { TableShell } from "../../components/TableShell";
-import { pct, seatPoint, visualIndex } from "../../lib/geometry";
+import { compactSeats, pct, seatPoint } from "../../lib/geometry";
 import { usePortrait } from "../../lib/hooks";
 import { inviteUrl } from "../../lib/router";
 import { sfx } from "../../lib/sound";
 import { actions, setPrefs, useStore } from "../../lib/store";
 import { copyText, openModal, toast } from "../../lib/ui";
 import { ActionBar } from "./ActionBar";
-import { badgeFor, fmt, logLine, STREET_LABEL } from "./format";
+import { badgeFor, fmt, STREET_LABEL } from "./format";
 import "./holdem.css";
 
 /* =====================================================================
@@ -47,8 +47,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
   const hand = view?.game === "holdem" ? view.hand : null;
   const settings = view?.settings;
   const me = room.players.find((p) => p.id === meId);
-  const total = room.maxPlayers;
-  const mySeat = me?.seat ?? 0;
+  const mySeat = me?.seat ?? null;
   /** Hand names are the only in-game help: on when the table allows it and the player hasn't hidden them. */
   const showNames = prefs.helpers && (settings?.beginnerHelp ?? true);
 
@@ -61,7 +60,12 @@ export function HoldemTable({ room }: { room: RoomView }) {
     return () => ro.disconnect();
   }, [!!view]);
 
-  const posOf = (seat: number, kind: "seat" | "bet" | "dealer") => seatPoint(visualIndex(seat, mySeat, total), total, kind, portrait);
+  // Only seats in use, spread evenly (players who left mid-hand keep their spot until it ends).
+  const layout = useMemo(
+    () => compactSeats([...room.players.map((p) => p.seat), ...(hand?.players.map((p) => p.seat) ?? [])], mySeat),
+    [room.players, hand?.players.map((p) => p.seat).join(), mySeat],
+  );
+  const posOf = (seat: number, kind: "seat" | "bet" | "dealer") => seatPoint(layout.index.get(seat) ?? 0, layout.total, kind, portrait);
   const potPoint = { x: 50, y: portrait ? 38 : 34 };
   const seatOfId = (id: string) => room.players.find((p) => p.id === id)?.seat ?? hand?.players.find((p) => p.id === id)?.seat;
   const nameOf = (id: string) => (id === meId ? "You" : room.players.find((p) => p.id === id)?.name ?? "A player who left");
@@ -95,20 +99,17 @@ export function HoldemTable({ room }: { room: RoomView }) {
   const keyCards = useMemo(() => new Set<string>(showNames && myEval && board.length && handLive ? myEval.key : []), [showNames, myEval, board.length, handLive]);
 
   /* ---------- feed: every hand's log, kept across hands ---------- */
-  const feedStore = useRef(new Map<string, FeedItem>());
+  const feedStore = useRef(new Map<string, FeedItem & { sig: string }>());
   const [feed, setFeed] = useState<FeedItem[]>([]);
   useEffect(() => {
-    if (!hand) return;
+    if (!hand?.result) return;
     const m = feedStore.current;
     let changed = false;
-    for (const e of hand.log) {
-      const key = `h${hand.handNo}-${e.seq}`;
-      if (m.has(key)) continue;
-      const item = toFeed(e, key, nameOf, meId);
-      if (item) {
-        m.set(key, item);
-        changed = true;
-      }
+    for (const item of winFeed(hand, nameOf, meId)) {
+      const old = m.get(item.key);
+      if (old && old.sig === item.sig) continue;
+      m.set(item.key, item);
+      changed = true;
     }
     if (!changed) return;
     const all = [...m.values()];
@@ -224,6 +225,9 @@ export function HoldemTable({ room }: { room: RoomView }) {
   const myStatus = view.status[meId];
   const dealtIdx = (id: string) => dealOrder.get(id) ?? 0;
   const run = (type: string, done: string) => actions.command({ type }).then(() => toast(done)).catch((e: Error) => toast(e.message));
+  const handOver = !!hand && hand.street === "complete";
+  const iShowed = !!result?.shown[meId];
+  const canShow = handOver && !!myHP && !!myCards && !iShowed;
 
   /* ---------- centre of the dock ---------- */
   let center: JSX.Element;
@@ -256,7 +260,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
 
   const stage = (
     <div className="table-wrap" ref={tableRef}>
-      <div className="felt"><div className="felt-mark">Deckhouse</div></div>
+      <div className="felt"><div className="felt-mark">cardCasino</div></div>
 
       <div className={"pot" + (potNow ? "" : " empty")} key={`pot-${hand?.potTotal}`}>
         <span className="stack"><i className="chip" style={{ top: 4 }} /><i className="chip k" style={{ top: 0 }} /></span>
@@ -294,16 +298,8 @@ export function HoldemTable({ room }: { room: RoomView }) {
         </>
       )}
 
-      {Array.from({ length: total }, (_, seat) => {
-        const p = room.players.find((x) => x.seat === seat);
-        const pos = posOf(seat, "seat");
-        if (!p) {
-          return (
-            <button key={`open-${seat}`} className="open-seat" style={pct(pos)} onClick={() => copyText(inviteUrl(room.code), "Invite link copied")} title="Invite a friend to this seat">
-              <i>+</i>Open seat
-            </button>
-          );
-        }
+      {room.players.map((p) => {
+        const pos = posOf(p.seat, "seat");
         const h = hp(p.id);
         const isMe = p.id === meId;
         const folded = !!h?.folded;
@@ -312,12 +308,13 @@ export function HoldemTable({ room }: { room: RoomView }) {
         const statusBadge =
           status === "sitting-out" ? "Sitting out" : status === "busted" ? "Out of chips" : status === "waiting" && !h ? "Next hand" : null;
         // After a showdown, name every hand that was turned face up (yours too) instead of the last action.
-        const shownCards = (isMe ? (showdown && !folded ? myCards : null) : h?.cards) ?? null;
-        const shownName = showdown && shownCards && board.length >= 3 ? evaluate([...shownCards, ...board] as CardCode[]).name : null;
+        const shownCards = (isMe ? (result?.shown[meId] ?? null) : h?.cards) ?? null;
+        const shownName = shownCards && (board.length >= 3 || handOver) ? evaluate([...shownCards, ...board] as CardCode[]).name : null;
         const actionBadge = shownName
           ? { text: shownName, cls: "hand" + (winner ? " win" : "") }
           : h && !folded ? badgeFor(h.lastAction) : folded ? { text: "Fold", cls: "fold" } : null;
         const shown = !!h?.cards && !isMe;
+        const showHole = !isMe && !!h && (!folded || shown);
         const deal = { i: dealtIdx(p.id), n: nDealt, dx: ((50 - pos.x) / 100) * tableSize.w, dy: ((30 - pos.y) / 100) * tableSize.h };
         return (
           <SeatPod
@@ -332,9 +329,9 @@ export function HoldemTable({ room }: { room: RoomView }) {
             turnSeconds={p.connected ? settings.turnSeconds : 20}
             skew={skew}
             timerKey={`${hand?.handNo}-${hand?.log.length}`}
-            className={[folded && "folded", winner && "winner", !h && status !== "playing" && "idle"].filter(Boolean).join(" ")}
+            className={[folded && !shown && "folded", folded && shown && "folded-shown", winner && "winner", !h && status !== "playing" && "idle"].filter(Boolean).join(" ")}
           >
-            {!isMe && h && !folded && (
+            {showHole && h && (
               <div className={"hole" + (shown ? " shown" : "")} key={`h-${hand!.handNo}`}>
                 {[0, 1].map((k) => {
                   const c = shown ? h.cards![k] : null;
@@ -414,6 +411,12 @@ export function HoldemTable({ room }: { room: RoomView }) {
         </div>
         <div className="coach">
           <span className="now">{myCards ? "Your hand" : "Your seat"}</span>
+          {(canShow || (handOver && iShowed && !showdown)) && (
+            <button className="show-btn" disabled={!canShow} onClick={() => run("show", "Your cards are face up")} title="Turn your cards face up for everyone">
+              <Icon name="eye" size={13} />
+              {canShow ? "Show my cards" : "Shown to the table"}
+            </button>
+          )}
           <div className="hand-name" key={myEval?.name ?? "none"}>
             {myHP?.folded ? "Folded" : myEval && myRevealed && showNames ? myEval.name : myCards ? (myRevealed ? " " : "…") : "—"}
           </div>
@@ -439,6 +442,11 @@ export function HoldemTable({ room }: { room: RoomView }) {
       tools={<button className="icon-btn" title="Hand rankings" aria-label="Hand rankings" onClick={() => openModal("ranks")}><Icon name="book" /></button>}
       leaveWarning={inHand && handLive ? "You'll fold this hand and your chips leave with you." : "Your chips leave with you."}
       feed={feed}
+      playerMeta={(p) => {
+        const st = view.status[p.id];
+        const chips = fmt(view.stacks[p.id] ?? 0) + " chips";
+        return st === "sitting-out" ? `${chips} · sitting out` : st === "busted" ? "Out of chips" : chips;
+      }}
       menu={
         <>
           <button role="menuitemcheckbox" aria-checked={prefs.helpers} onClick={() => setPrefs({ helpers: !prefs.helpers })}>
@@ -461,13 +469,55 @@ export function HoldemTable({ room }: { room: RoomView }) {
 
 /* ---------------------------------------------------------------- */
 
-function toFeed(e: LogEntry, key: string, name: (id: string) => string, meId: string): FeedItem | null {
-  if (e.kind === "hand-start") return { key, ts: e.ts, tone: "sep", node: <>Hand #{e.handNo}</> };
-  if (e.kind === "street")
-    return { key, ts: e.ts, tone: "sep", node: <>{STREET_LABEL[e.street]} {e.cards.map((c) => <MiniCard key={c} code={c} />)}</> };
-  const node = logLine(e, name, meId);
-  if (!node) return null;
-  return { key, ts: e.ts, tone: e.kind === "win" ? "big" : "line", playerId: "playerId" in e ? e.playerId : undefined, node };
+/** Winner announcements for the chat: who won, how much, with what (and any hand shown after it). */
+function winFeed(hand: HandView, name: (id: string) => string, meId: string): (FeedItem & { sig: string })[] {
+  const r = hand.result;
+  if (!r) return [];
+  const who = (id: string) => <b>{id === meId ? "You" : name(id)}</b>;
+  const wins = hand.log.filter((e): e is Extract<LogEntry, { kind: "win" }> => e.kind === "win");
+  const firstWinSeq = wins[0]?.seq ?? Infinity;
+  const out: (FeedItem & { sig: string })[] = [];
+  const ids = [...new Set(wins.map((w) => w.playerId))];
+  for (const id of ids) {
+    const mine = wins.filter((w) => w.playerId === id);
+    const amount = mine.reduce((a, w) => a + w.amount, 0);
+    const handName = mine.find((w) => w.handName)?.handName ?? null;
+    const cards = (r.shown[id] ?? null) as CardCode[] | null;
+    const sig = `${amount}|${handName}|${cards?.join() ?? ""}`;
+    out.push({
+      key: `h${hand.handNo}-win-${id}`,
+      ts: mine[0].ts,
+      tone: "big",
+      playerId: id,
+      sig,
+      node: (
+        <>
+          {who(id)} {id === meId ? "win" : "wins"} <em>{fmt(amount)}</em>
+          {handName ? <> with {handName}</> : null}
+          {cards && <span className="hand">{cards.map((c) => <MiniCard key={c} code={c} />)}</span>}
+          <span className="note">Hand #{hand.handNo}{r.uncontested ? " · everyone else folded" : ""}{ids.length > 1 ? " · pot split" : ""}</span>
+        </>
+      ),
+    });
+  }
+  // Hands turned face up by choice after the pot was given out.
+  for (const e of hand.log) {
+    if (e.kind !== "show" || e.seq < firstWinSeq || ids.includes(e.playerId)) continue;
+    out.push({
+      key: `h${hand.handNo}-show-${e.playerId}`,
+      ts: e.ts,
+      tone: "big",
+      playerId: e.playerId,
+      sig: e.cards.join(),
+      node: (
+        <>
+          {who(e.playerId)} {e.playerId === meId ? "show" : "shows"} <span className="hand">{e.cards.map((c) => <MiniCard key={c} code={c} />)}</span> <em>{e.handName}</em>
+          <span className="note">Hand #{hand.handNo}</span>
+        </>
+      ),
+    });
+  }
+  return out;
 }
 
 /** Dealer button and blinds, in one row under the player's name, so revealed cards never cover them. */

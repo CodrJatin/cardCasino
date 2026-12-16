@@ -1,4 +1,4 @@
-# Deckhouse
+# cardCasino
 
 Private online card tables for friends. Pick a game, share a 6-letter code or link, and play
 with up to 10 people:

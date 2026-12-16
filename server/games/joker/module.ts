@@ -35,7 +35,7 @@ class JokerGame extends TurnGame<JokerSettings> {
   handleAction(playerId: string, raw: unknown): void {
     const a = parseAction(raw);
     if (a.type !== "draw" && this.phase === "playing" && this.s?.hands[playerId]) {
-      engine.apply(this.s, playerId, a, cryptoRng);
+      engine.apply(this.s, playerId, a, cryptoRng, Date.now());
       this.host.emitState();
       return;
     }
@@ -49,7 +49,7 @@ class JokerGame extends TurnGame<JokerSettings> {
     return this.s?.turnId ?? null;
   }
   protected applyAction(id: string, raw: unknown) {
-    engine.apply(this.s!, id, parseAction(raw), cryptoRng);
+    engine.apply(this.s!, id, parseAction(raw), cryptoRng, Date.now());
   }
   protected applyTimeout(id: string) {
     const s = this.s!;

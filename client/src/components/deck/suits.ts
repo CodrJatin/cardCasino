@@ -1,5 +1,5 @@
 /**
- * Deckhouse suit shapes, drawn once on a 100 x 100 box (optical centre ~ (50, 50)).
+ * cardCasino suit shapes, drawn once on a 100 x 100 box (optical centre ~ (50, 50)).
  * Used by the corner indices (inline <path>), the pip/ace/court art (SVG images) and MiniCard.
  */
 import type { Suit } from "../../../../shared/cards";

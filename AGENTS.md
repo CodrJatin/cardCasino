@@ -14,7 +14,7 @@ Instructions for AI coding agents working in this repo.
 
 ## Project
 
-Deckhouse: private multiplayer card tables (Texas Hold'em, Bluff, Joker/Old Maid), joined by
+cardCasino: private multiplayer card tables (Texas Hold'em, Bluff, Joker/Old Maid), joined by
 6-letter code or link, up to 10 players, optional bots, built for beginners. Hosted on Render as
 one Node web service.
 
@@ -28,7 +28,7 @@ one Node web service.
 ## Commands
 
 ```bash
-npm run dev        # Vite on :5173, API on :3011 (proxied)
+npm run dev        # Vite on :5173, API on :3011 (proxied); API_PORT=3012 moves the API
 npm test           # vitest
 npm run typecheck  # tsc --noEmit
 npm run build      # client -> dist/client, server -> dist/server/index.js
@@ -51,7 +51,9 @@ Run `npm run typecheck` and `npm test` before calling work done.
 - Cards: use `Card`/`MiniCard` from `client/src/components/Card.tsx`; the art lives in
   `components/deck/`. Check changes at `/dev/cards`.
 - Beginner help is hand names and the hand-rankings sheet only; no tips, odds or stats panels.
-- Every log entry carries `ts` so the feed can merge moves and chat in one timeline.
+- Every log entry carries `ts` so the feed can merge game events and chat in one timeline. The
+  chat tab only shows chat plus winner announcements (`FeedItem` with `tone: "big"`); move-by-move
+  logs and room notices stay out (room notices show as toasts).
 - UI: follow the existing design system in `client/src/styles/app.css` (ink surfaces, gold
   `#e0b062`, Fraunces + Manrope). Keep beginner helpers in plain language. Check desktop and
   375px mobile.

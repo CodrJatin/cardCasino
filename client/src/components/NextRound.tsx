@@ -28,7 +28,10 @@ export function NextRound({ room, canDeal, label = "Deal next hand", blocked }: 
     if (!iDeal || !canDeal) return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key === "Enter" && !t.closest("input, textarea, button, [role=dialog], [role=alertdialog]")) deal();
+      if (e.key === "Enter" && !t.closest("input, textarea, button, [role=dialog], [role=alertdialog]")) {
+        e.preventDefault(); // Enter deals here, so it doesn't also jump to the chat box
+        deal();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

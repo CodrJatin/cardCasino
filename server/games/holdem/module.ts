@@ -160,6 +160,10 @@ class HoldemGame implements GameInstance {
         this.startNextHand();
         return;
       }
+      case "show":
+        if (!this.hand || this.phase === "hand") throw new GameError("You can show your cards once the hand is over.");
+        engine.showHand(this.hand, playerId);
+        break;
       case "rebuy":
         if (!this.settings.allowRebuy) throw new GameError("Rebuys are turned off at this table.");
         if (seat.status !== "busted") throw new GameError("You can only rebuy when you're out of chips.");

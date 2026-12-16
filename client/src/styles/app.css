@@ -1,5 +1,5 @@
 /* ============================================================
-   Deckhouse — mock UI
+   cardCasino — mock UI
    Dark ink surfaces, warm gold accent, cream line-art cards.
    ============================================================ */
 
@@ -498,15 +498,26 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 .actions.idle { opacity: 0.45; pointer-events: none; }
 .actions.idle .waiting-msg { display: flex; }
 .waiting-msg { display: none; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); height: 20px; }
-.sizing { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px; border-radius: 14px; background: var(--ink-1); border: 1px solid var(--line); }
-.sizing .preset { height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12px; font-weight: 600; color: var(--muted); transition: background 0.2s, color 0.2s; }
-.sizing .preset:hover { color: var(--text); background: var(--ink-3); }
-.sizing .preset.is-on { color: var(--gold-hi); background: rgba(224,176,98,0.1); }
-.sizing input[type="range"] { margin: 0 6px; min-width: 80px; }
+.sizing { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px; border-radius: 14px; background: var(--ink-1); border: 1px solid var(--line); }
+.sizing .amt-box { display: flex; align-items: center; flex: none; border-radius: 10px; background: var(--ink-2); border: 1px solid var(--line-2); transition: border-color 0.2s; }
+.sizing .amt-box:focus-within { border-color: var(--gold-lo); }
+.sizing .step { width: 30px; height: 34px; font-size: 17px; font-weight: 600; color: var(--text-2); border-radius: 9px; transition: color 0.2s, background 0.2s; }
+.sizing .step:hover:not(:disabled) { color: var(--gold-hi); background: rgba(224,176,98,0.08); }
+.sizing .step:disabled { opacity: 0.35; cursor: default; }
+.sizing .amt-field { display: grid; justify-items: center; line-height: 1; cursor: text; }
+.sizing .amt-field span { font-size: 9px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
 .sizing .amt {
-  width: 86px; height: 30px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--ink-2);
-  text-align: right; padding: 0 10px; font-weight: 700; outline: none;
+  width: 74px; height: 20px; border: 0; background: transparent; color: var(--text);
+  text-align: center; padding: 0; font: 700 15px var(--f-ui); font-variant-numeric: tabular-nums; outline: none;
 }
+.sizing .slabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.sizing .preset { flex: 1 0 auto; height: 32px; padding: 0 9px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--text-2); background: var(--ink-2); border: 1px solid transparent; font-variant-numeric: tabular-nums; transition: background 0.2s, color 0.2s, border-color 0.2s, transform 0.12s; }
+.sizing .preset:hover:not(:disabled) { color: var(--text); background: var(--ink-3); }
+.sizing .preset:active:not(:disabled) { transform: scale(0.95); }
+.sizing .preset:disabled { opacity: 0.4; cursor: default; }
+.sizing .preset.is-on { color: var(--gold-hi); background: rgba(224,176,98,0.1); border-color: rgba(224,176,98,0.3); }
+.sizing .preset.allin { color: #f0a49c; }
+.sizing .preset.allin.is-on { color: #ffb4ac; background: rgba(217,101,91,0.14); border-color: rgba(217,101,91,0.35); }
 .act-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.15fr); gap: 10px; width: 100%; }
 .act {
   height: 54px; border-radius: 14px; font-weight: 700; font-size: 15px; letter-spacing: 0.01em;
@@ -877,7 +888,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   .lobby-stage { min-height: 460px; }
   .game { grid-template-rows: 54px minmax(0, 1fr) auto; }
   .gbar .blind-info, .gbar .brand em, .gbar .div { display: none; }
-  .table-wrap, .stage .table-wrap { width: min(calc(100cqw - 24px), calc((100cqh - 30px) * 0.62), 440px); aspect-ratio: 0.62; }
+  .table-wrap, .stage .table-wrap { width: min(calc(100cqw - 24px), calc((100cqh - 84px) * 0.62), 440px); aspect-ratio: 0.62; }
   .lobby-stage .table-wrap { width: min(100%, 440px); }
   .felt { inset: 8% 10%; }
   .board { --card-w: 46px; gap: 4px; }
@@ -908,10 +919,11 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   .coach { gap: 4px; padding-bottom: 0; }
   .coach .hand-name { font-size: 20px; }
   .coach .links { display: none; }
-  .sizing { padding: 4px; gap: 2px; }
-  .sizing input[type="range"] { display: none; }
-  .sizing .preset { padding: 0 8px; }
-  .sizing .amt { margin-left: auto; width: 76px; }
+  .sizing { padding: 4px; gap: 4px; flex-wrap: wrap; }
+  .sizing .amt-box { flex: 1; justify-content: space-between; }
+  .sizing .step { width: 40px; }
+  .sizing .slabs { flex-basis: 100%; }
+  .sizing .preset { padding: 0 6px; font-size: 11.5px; }
   .act { height: 50px; font-size: 14px; }
   .act kbd, .act .tip { display: none; }
   .result { grid-template-columns: 1fr auto; gap: 12px; }

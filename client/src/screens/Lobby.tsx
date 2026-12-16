@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
-import { gameInfo } from "../../../shared/games";
-import type { RoomView } from "../../../shared/protocol";
+import { GAMES, gameInfo } from "../../../shared/games";
+import type { GameId, RoomView } from "../../../shared/protocol";
 import { Avatar } from "../components/Avatar";
+import { MiniCard } from "../components/Card";
 import { Feed } from "../components/Feed";
+import { PlayersPanel } from "../components/PlayersPanel";
 import { Brand, Icon } from "../components/Icons";
 import { SettingsModal } from "../components/SettingsModal";
 import { CLIENT_GAMES } from "../games/registry";
-import { pct, seatPoint, visualIndex } from "../lib/geometry";
+import { compactSeats, pct, seatPoint } from "../lib/geometry";
 import { inviteUrl, navigate } from "../lib/router";
 import { actions, leaveTable, useStore } from "../lib/store";
 import { askConfirm, copyText, openModal, shareInvite, toast, useUI } from "../lib/ui";
@@ -25,6 +27,7 @@ export function Lobby({ room }: { room: RoomView }) {
   const portrait = usePortrait();
   const url = inviteUrl(room.code);
   const enough = room.players.length >= info.minPlayers;
+  const full = room.players.length >= room.maxPlayers;
 
   const start = async () => {
     setStarting(true);
@@ -41,16 +44,20 @@ export function Lobby({ room }: { room: RoomView }) {
     leaveTable();
     navigate("/");
   };
-  const full = room.players.length >= room.maxPlayers;
   const addBot = () => actions.addBot().catch((e: Error) => toast(e.message));
 
+  // Players spread evenly around the table, plus one open chair while there's room.
   const seats = useMemo(() => {
-    const total = room.maxPlayers;
-    return Array.from({ length: total }, (_, seat) => {
-      const p = room.players.find((x) => x.seat === seat);
-      return { seat, p, pos: seatPoint(visualIndex(seat, me?.seat ?? 0, total), total, "seat", portrait) };
-    });
-  }, [room.players, room.maxPlayers, me?.seat, portrait]);
+    const { index, total } = compactSeats(room.players.map((p) => p.seat), me?.seat ?? null, full ? 0 : 1);
+    const taken = room.players.map((p) => ({ key: p.id, p, pos: seatPoint(index.get(p.seat) ?? 0, total, "seat", portrait) }));
+    if (full) return taken;
+    return [...taken, { key: "open", p: undefined, pos: seatPoint(total - 1, total, "seat", portrait) }];
+  }, [room.players, full, me?.seat, portrait]);
+
+  const switchGame = async (id: GameId) => {
+    if (id === room.gameId || !isHost) return;
+    actions.switchGame(id).then(() => toast(`Switched to ${gameInfo(id).name}`)).catch((e: Error) => toast(e.message));
+  };
 
   return (
     <section className="screen is-active" aria-label="Waiting room">
@@ -76,6 +83,29 @@ export function Lobby({ room }: { room: RoomView }) {
             <button className="btn sm" onClick={() => shareInvite(url, room.tableName)}><Icon name="share" />Share</button>
             <button className="btn sm" onClick={() => copyText(room.code, "Code copied")}><Icon name="copy" />Copy code</button>
           </div>
+          <div className="lobby-games" role={isHost ? "radiogroup" : undefined} aria-label="Game">
+            <span className="lobby-label">{isHost ? "Pick the game" : "Game"}</span>
+            {GAMES.filter((g) => g.available && (isHost || g.id === room.gameId)).map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                role={isHost ? "radio" : undefined}
+                aria-checked={isHost ? g.id === room.gameId : undefined}
+                className={"lobby-game" + (g.id === room.gameId ? " is-on" : "")}
+                disabled={!isHost}
+                onClick={() => switchGame(g.id)}
+              >
+                <span className="art" aria-hidden="true">
+                  {g.art.map((c, i) => <MiniCard key={i} code={c} />)}
+                </span>
+                <span className="txt">
+                  <b>{g.name}</b>
+                  <small>{g.family} · {g.minPlayers}–{g.maxPlayers} players</small>
+                </span>
+                {isHost && <i className="radio" aria-hidden="true" />}
+              </button>
+            ))}
+          </div>
           <div className="rule-summary">
             {game.summary(room.settings).map(([k, v]) => (
               <div key={k}><span>{k}</span>{v}</div>
@@ -100,8 +130,8 @@ export function Lobby({ room }: { room: RoomView }) {
             <p className="stage-blurb">{info.blurb}</p>
           </div>
           <div className="table-wrap">
-            <div className="felt"><div className="felt-mark">Deckhouse</div></div>
-            {seats.map(({ seat, p, pos }) =>
+            <div className="felt"><div className="felt-mark">cardCasino</div></div>
+            {seats.map(({ key, p, pos }) =>
               p ? (
                 <div key={p.id} className={"seat" + (p.connected ? "" : " away")} style={pct(pos)}>
                   <div className="pod">
@@ -114,7 +144,7 @@ export function Lobby({ room }: { room: RoomView }) {
                 </div>
               ) : (
                 <button
-                  key={`open-${seat}`}
+                  key={key}
                   className="open-seat"
                   style={pct(pos)}
                   onClick={() => (isHost && game.bots ? addBot() : copyText(url, "Invite link copied"))}
@@ -148,45 +178,25 @@ export function Lobby({ room }: { room: RoomView }) {
             </button>
           </div>
           {tab === "players" ? (
-            <>
-              <ul className="plist">
-                {room.players
-                  .slice()
-                  .sort((a, b) => a.seat - b.seat)
-                  .map((p) => (
-                    <li key={p.id} className="enter">
-                      <Avatar name={p.name} avatar={p.avatar} />
-                      <div className="nm">
-                        <b>
-                          {p.name}
-                          {p.isHost && <svg className="crown" aria-label="Host"><use href="#i-crown" /></svg>}
-                        </b>
-                        <small>{p.id === meId ? "You" : p.bot ? "Computer player" : `Seat ${p.seat + 1}`}</small>
-                      </div>
-                      {p.id === meId ? (
-                        <RenameButton current={p.name} />
-                      ) : isHost ? (
-                        <button className="kick" onClick={() => actions.kick(p.id).catch((e: Error) => toast(e.message))} title={`Remove ${p.name}`}>
-                          Remove
-                        </button>
-                      ) : (
-                        <span className={"ready" + (p.connected ? "" : " no")}>{p.connected ? "Here" : "Away"}</span>
-                      )}
-                    </li>
-                  ))}
-              </ul>
-              {isHost && game.bots && (
-                <button className="btn sm ghost add-bot" onClick={addBot} disabled={full}>
-                  <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
-                </button>
-              )}
-              <div className="grow" />
-              <p className="host-note">
-                {isHost
-                  ? "You're the host. Start once at least two players are seated. Bots play like casual players and only see their own cards."
-                  : "Anyone who joins after the game starts is dealt in from the next round."}
-              </p>
-            </>
+            <PlayersPanel
+              room={room}
+              meta={(p) => (p.id === meId ? "You" : p.bot ? "Computer player" : p.isHost ? "Host" : p.connected ? "Ready" : "Away")}
+              footer={
+                <>
+                  {isHost && game.bots && (
+                    <button className="btn sm ghost add-bot" onClick={addBot} disabled={full}>
+                      <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
+                    </button>
+                  )}
+                  <div className="grow" />
+                  <p className="host-note">
+                    {isHost
+                      ? "You're the host. Start once at least two players are seated. Bots play like casual players and only see their own cards."
+                      : "Anyone who joins after the game starts is dealt in from the next round."}
+                  </p>
+                </>
+              }
+            />
           ) : (
             <Feed room={room} items={[]} />
           )}
@@ -194,25 +204,5 @@ export function Lobby({ room }: { room: RoomView }) {
       </div>
       {settingsOpen && <SettingsModal room={room} />}
     </section>
-  );
-}
-
-function RenameButton({ current }: { current: string }) {
-  const [editing, setEditing] = useState(false);
-  const [v, setV] = useState(current);
-  if (!editing)
-    return (
-      <button className="kick" onClick={() => { setV(current); setEditing(true); }} title="Change your name">
-        <Icon name="pencil" size={13} /> Rename
-      </button>
-    );
-  const save = () => {
-    setEditing(false);
-    if (v.trim() && v.trim() !== current) actions.rename(v.trim()).catch((e: Error) => toast(e.message));
-  };
-  return (
-    <form onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <input className="rename-input" autoFocus maxLength={16} value={v} onChange={(e) => setV(e.target.value)} onBlur={save} aria-label="Your name" />
-    </form>
   );
 }

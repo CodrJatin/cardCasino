@@ -87,7 +87,7 @@ socket.on("game:state", (game) => {
 });
 socket.on("chat:message", (msg) => {
   if (state.chat.some((m) => m.id === msg.id)) return;
-  set({ chat: [...state.chat, msg].slice(-80), unread: msg.playerId === state.me?.playerId ? state.unread : state.unread + 1 });
+  set({ chat: [...state.chat, msg].slice(-80), unread: msg.kind !== "chat" || msg.playerId === state.me?.playerId ? state.unread : state.unread + 1 });
 });
 socket.on("room:kicked", ({ reason }) => leaveLocal(reason || "You were removed from the table."));
 
@@ -113,7 +113,7 @@ function adopt(res: JoinResult, name: string) {
 }
 
 export async function createTable(name: string, gameId: GameId, settings: unknown, tableName?: string) {
-  const res = await request<JoinResult>((ack) => socket.emit("room:create", { name, gameId, settings, tableName }, ack));
+  const res = await request<JoinResult>((ack) => socket.emit("room:create", { name, gameId, settings, tableName, device: session.device() }, ack));
   adopt(res, name);
   return res;
 }
@@ -121,7 +121,7 @@ export async function createTable(name: string, gameId: GameId, settings: unknow
 export async function joinTable(code: string, name: string) {
   code = code.toUpperCase();
   const token = session.seat(code)?.token;
-  const res = await request<JoinResult>((ack) => socket.emit("room:join", { code, name, token }, ack));
+  const res = await request<JoinResult>((ack) => socket.emit("room:join", { code, name, token, device: session.device() }, ack));
   adopt(res, name);
   return res;
 }
@@ -147,11 +147,11 @@ export const actions = {
   start: () => request((ack) => socket.emit("room:start", ack)),
   end: () => request((ack) => socket.emit("room:end", ack)),
   settings: (settings: unknown, tableName?: string) => request((ack) => socket.emit("room:settings", { settings, tableName }, ack)),
-  kick: (playerId: string) => request((ack) => socket.emit("room:kick", { playerId }, ack)),
+  kick: (playerId: string, ban = false) => request((ack) => socket.emit("room:kick", { playerId, ban }, ack)),
   addBot: () => request((ack) => socket.emit("room:addBot", ack)),
   switchGame: (gameId: GameId) => request((ack) => socket.emit("room:switchGame", { gameId }, ack)),
   rename: (name: string) => request((ack) => socket.emit("room:rename", { name }, ack)),
-  chat: (text: string) => socket.emit("chat:send", { text }),
+  chat: (text: string) => request((ack) => socket.emit("chat:send", { text }, ack)),
   game: (action: unknown) => request((ack) => socket.emit("game:action", action, ack)),
   command: (cmd: { type: string; [k: string]: unknown }) => request((ack) => socket.emit("game:command", cmd, ack)),
 };

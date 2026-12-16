@@ -57,8 +57,9 @@ export interface JoinResult {
 }
 
 export interface ClientToServer {
-  "room:create": (p: { name: string; gameId: GameId; settings: unknown; tableName?: string }, ack: Ack<JoinResult>) => void;
-  "room:join": (p: { code: string; name: string; token?: string }, ack: Ack<JoinResult>) => void;
+  /** `device` is a random id the browser keeps, so a banned player can't simply rejoin. */
+  "room:create": (p: { name: string; gameId: GameId; settings: unknown; tableName?: string; device?: string }, ack: Ack<JoinResult>) => void;
+  "room:join": (p: { code: string; name: string; token?: string; device?: string }, ack: Ack<JoinResult>) => void;
   /** Cheap existence check used by the join box before asking for a name. */
   "room:peek": (p: { code: string }, ack: Ack<{ tableName: string; gameId: GameId; players: number; maxPlayers: number; status: RoomView["status"] }>) => void;
   "room:leave": () => void;
@@ -66,13 +67,15 @@ export interface ClientToServer {
   "room:start": (ack: Ack) => void;
   /** Host ends the game and returns everyone to the waiting room. */
   "room:end": (ack: Ack) => void;
-  "room:kick": (p: { playerId: string }, ack: Ack) => void;
+  /** Host removes a player; with `ban` they can't come back to this table. */
+  "room:kick": (p: { playerId: string; ban?: boolean }, ack: Ack) => void;
   /** Host adds a computer player to a free seat (removed with room:kick). */
   "room:addBot": (ack: Ack) => void;
   /** Host switches the table to another game. Only between hands/rounds; a running table starts the new game at once. */
   "room:switchGame": (p: { gameId: GameId }, ack: Ack) => void;
   "room:rename": (p: { name: string }, ack: Ack) => void;
-  "chat:send": (p: { text: string }) => void;
+  /** Acked with an error when the sender is rate limited. */
+  "chat:send": (p: { text: string }, ack?: Ack) => void;
   /** A move in the running game (shape defined by the game). */
   "game:action": (action: unknown, ack: Ack) => void;
   /** Non-move requests to the game, e.g. sit out / sit in / rebuy. */

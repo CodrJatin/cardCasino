@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Card } from "../../../shared/cards";
 import { freshDeck } from "../../../shared/cards";
 import {
-  EngineError, advance, applyAction, forceFold, handView, legalActions, needsAdvance, startHand, stacksOf, timeoutAction,
+  EngineError, advance, applyAction, forceFold, handView, legalActions, needsAdvance, showHand, startHand, stacksOf, timeoutAction,
   type HandState,
 } from "./engine";
 
@@ -227,6 +227,26 @@ describe("3+ players", () => {
     expect(s.log.some((e) => e.kind === "show")).toBe(false);
     expect(stacksOf(s)).toEqual({ p0: 1030, p1: 990, p2: 980 });
     expect(handView(s, "zz").players.every((p) => p.cards === null)).toBe(true);
+  });
+
+  it("players can show their cards once the hand is over", () => {
+    const s = startHand({ players: mk([1000, 1000, 1000]), prevButtonSeat: null, handNo: 1, smallBlind: 10, bigBlind: 20 });
+    applyAction(s, "p0", { type: "raise", amount: 100 });
+    expect(() => showHand(s, "p0")).toThrow(EngineError); // not while the hand is running
+    applyAction(s, "p1", { type: "fold" });
+    applyAction(s, "p2", { type: "fold" });
+    advance(s);
+    expect(() => showHand(s, "zz")).toThrow(EngineError);
+    showHand(s, "p0");
+    showHand(s, "p1"); // folded players may show too
+    showHand(s, "p0"); // twice is a no-op
+    const shows = s.log.filter((e) => e.kind === "show");
+    expect(shows.map((e) => e.kind === "show" && e.playerId)).toEqual(["p0", "p1"]);
+    const p0 = s.players.find((p) => p.id === "p0")!;
+    expect(handView(s, "p2").players.find((p) => p.id === "p0")!.cards).toEqual(p0.hole);
+    expect(handView(s, "p2").players.find((p) => p.id === "p2")!.cards).toEqual(s.players.find((p) => p.id === "p2")!.hole);
+    expect(s.result!.shown.p0).toEqual(p0.hole);
+    expect(s.result!.uncontested).toBe(true);
   });
 
   it("odd chip goes to the first tied winner left of the button", () => {

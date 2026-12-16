@@ -1,5 +1,5 @@
 /**
- * Deckhouse deck artwork as standalone SVG documents (one per card face + the back).
+ * cardCasino deck artwork as standalone SVG documents (one per card face + the back).
  * Every document uses the same 200 x 280 canvas as the card (1 unit = --card-w / 200),
  * so pips, aces, courts and jokers share margins, stroke weights and colours.
  * They are turned into data: URIs once (see sheet.ts) and drawn as CSS backgrounds,
@@ -416,7 +416,7 @@ export function backSvg(small = false) {
         `<g transform="translate(${x} ${y}) rotate(${r})"><path d="M2 2H22M2 2V22" fill="none" stroke="${B_GOLD}" ${sw(1.4)}/><path d="M8 8L14 8L8 14Z" fill="${B_GOLD}"/></g>`,
     )
     .join("");
-  // the Deckhouse mark: a spade-flame, as in the app logo
+  // the cardCasino mark: a spade-flame, as in the app logo
   const mark =
     "M100 112C108 125 124 132 124 147C124 156 117 162 109 162C105 162 101.5 160.5 99.4 157.6C100 162 101.8 165.5 106 168H94C98.2 165.5 100 162 100.6 157.6C98.5 160.5 95 162 91 162C83 162 76 156 76 147C76 132 92 125 100 112Z";
   return doc(

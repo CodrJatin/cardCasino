@@ -38,7 +38,7 @@ export interface HoldemAction {
 }
 
 /** Commands outside the betting flow. */
-export type HoldemCommand = { type: "sit-out" } | { type: "sit-in" } | { type: "rebuy" };
+export type HoldemCommand = { type: "sit-out" } | { type: "sit-in" } | { type: "rebuy" } | { type: "show" } | { type: "deal" };
 
 export type Street = "preflop" | "flop" | "turn" | "river" | "showdown" | "complete";
 
@@ -76,7 +76,7 @@ export interface HandPlayerView {
   allIn: boolean;
   /** Last action on the current street (reset when a new street is dealt). */
   lastAction: LastAction;
-  /** Own hole cards, or anyone's cards once shown at showdown; otherwise null. */
+  /** Own hole cards, or anyone's cards once shown (at showdown, or by choice after the hand); otherwise null. */
   cards: Card[] | null;
 }
 
@@ -98,7 +98,7 @@ export interface PotWinner {
 export interface HandResult {
   uncontested: boolean;
   winners: PotWinner[];
-  /** Hole cards revealed at showdown, by player id. */
+  /** Hole cards revealed at showdown or shown after the hand, by player id. */
   shown: Record<string, Card[]>;
   /** Hand name for every revealed player. */
   handNames: Record<string, string>;

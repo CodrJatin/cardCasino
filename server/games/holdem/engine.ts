@@ -419,6 +419,21 @@ export function needsAdvance(s: HandState): boolean {
 }
 
 /** Performs exactly one step: collect bets into pots and deal the next street (setting toActId, or leaving it null for an all-in runout), or settle the hand (showdown/uncontested) and set street = "complete". */
+/** Once the hand is over, a player may turn their hole cards face up for everyone (folded or not). */
+export function showHand(s: HandState, playerId: string): void {
+  if (s.street !== "complete") throw new EngineError("You can show your cards once the hand is over.");
+  const p = s.players.find((x) => x.id === playerId);
+  if (!p) throw new EngineError("You weren't dealt into this hand.");
+  if (p.shown) return;
+  p.shown = true;
+  const handName = evaluate([...p.hole, ...s.board]).name;
+  log(s, { kind: "show", playerId, cards: [...p.hole], handName });
+  if (s.result) {
+    s.result.shown[playerId] = [...p.hole];
+    s.result.handNames[playerId] = handName;
+  }
+}
+
 export function advance(s: HandState): void {
   if (!needsAdvance(s)) return;
   const finalAggressor = s.lastAggressorSeat;

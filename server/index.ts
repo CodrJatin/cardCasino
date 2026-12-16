@@ -1,9 +1,9 @@
 /** Server entry point (bundled to dist/server/index.js). */
 import { createServer } from "./app";
 
-// `--dev` pins the API to 3011 (the Vite dev server proxies to it, and PORT belongs to Vite there).
-// In production (Render) PORT is provided.
-const DEV_PORT = 3011;
+// `--dev` pins the API to 3011 (the Vite dev server proxies to it, and PORT belongs to Vite there);
+// API_PORT moves it when 3011 is taken. In production (Render) PORT is provided.
+const DEV_PORT = Number(process.env.API_PORT) || 3011;
 const port = process.argv.includes("--dev") ? DEV_PORT : Number(process.env.PORT) || DEV_PORT;
 const server = createServer();
 

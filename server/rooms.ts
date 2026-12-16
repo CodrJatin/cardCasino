@@ -47,19 +47,25 @@ export interface RoomTiming {
   idleRoomMs: number;
   chatWindowMs: number;
   chatMaxPerWindow: number;
+  /** Shortest gap between two messages from one player. */
+  chatMinGapMs: number;
+  /** The same text again within this time is refused. */
+  chatRepeatMs: number;
 }
 
 export const DEFAULT_ROOM_TIMING: RoomTiming = {
   lobbyGraceMs: 60_000,
   playingGraceMs: 10 * 60_000,
   idleRoomMs: 30 * 60_000,
-  chatWindowMs: 5_000,
+  chatWindowMs: 8_000,
   chatMaxPerWindow: 5,
+  chatMinGapMs: 700,
+  chatRepeatMs: 10_000,
 };
 
 const CHAT_HISTORY = 60;
 const MAX_TABLE_NAME = 32;
-const AVATARS = 12;
+const AVATARS = 20;
 /** Ordinary first names for computer players (they also get a "Bot" badge in the UI). */
 const BOT_NAMES = ["Asha", "Rohan", "Maya", "Kabir", "Zoya", "Arjun", "Leah", "Dev", "Nina", "Omar", "Priya", "Sam", "Tara", "Vik", "Ines", "Jonah"];
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g;
@@ -75,6 +81,11 @@ function cleanText(v: unknown, max: number): string {
 
 export function sanitizeName(v: unknown): string {
   return cleanText(v, MAX_NAME) || "Player";
+}
+
+/** Opaque browser id used for bans; anything odd is ignored. */
+function cleanDevice(v: unknown): string | null {
+  return typeof v === "string" && /^[A-Za-z0-9-]{8,64}$/.test(v) ? v : null;
 }
 
 function normalizeCode(v: unknown): string | null {
@@ -100,6 +111,9 @@ interface Member {
   disconnectedAt: number | null;
   removalTimer: NodeJS.Timeout | null;
   chatTimes: number[];
+  lastChat: { text: string; at: number } | null;
+  /** Browser id sent on join (null for bots and old clients). */
+  device: string | null;
   /** Computer player: always "connected", never has a socket. */
   bot: boolean;
 }
@@ -118,6 +132,8 @@ export class Room {
   private botMem = new Map<string, Record<string, any>>();
   /** Settings the host last used for each game, so switching back restores them. */
   private savedSettings = new Map<GameId, unknown>();
+  /** Seat tokens and browser ids the host has banned. */
+  private banned = new Set<string>();
 
   constructor(
     readonly code: string,
@@ -272,7 +288,11 @@ export class Room {
     }
   }
 
-  addMember(rawName: unknown, socketId: string | null, bot = false): Member {
+  isBanned(token: string | null, device: string | null): boolean {
+    return (!!token && this.banned.has(token)) || (!!device && this.banned.has(device));
+  }
+
+  addMember(rawName: unknown, socketId: string | null, bot = false, device: string | null = null): Member {
     if (this.members.size >= this.maxPlayers) throw new RoomError("This table is full.");
     const usedSeats = new Set([...this.members.values()].map((m) => m.seat));
     let seat = 0;
@@ -293,6 +313,8 @@ export class Room {
       disconnectedAt: null,
       removalTimer: null,
       chatTimes: [],
+      lastChat: null,
+      device,
       bot,
     };
     this.members.set(m.id, m);
@@ -307,7 +329,7 @@ export class Room {
   }
 
   /** Remove a member now. `reason` only affects the chat line. */
-  removeMember(id: string, reason: "left" | "kicked" | "timeout"): void {
+  removeMember(id: string, reason: "left" | "kicked" | "banned" | "timeout"): void {
     const m = this.members.get(id);
     if (!m) return;
     // Let the game fold them out while they are still listed as a room player.
@@ -329,7 +351,9 @@ export class Room {
       this.mgr.deleteRoom(this.code);
       return;
     }
-    this.system(reason === "kicked" ? `${m.name} was removed by the host.` : `${m.name} left the table.`);
+    this.system(
+      reason === "kicked" ? `${m.name} was removed by the host.` : reason === "banned" ? `${m.name} was banned by the host.` : `${m.name} left the table.`,
+    );
     if (this.hostId === id) this.transferHost();
     this.checkIdle();
     this.broadcast();
@@ -495,8 +519,14 @@ export class Room {
     const target = typeof p.playerId === "string" ? this.members.get(p.playerId) : undefined;
     if (!target) throw new RoomError("That player isn't at the table.");
     if (target.id === byId) throw new RoomError("You can't remove yourself.");
-    if (target.socketId) this.mgr.transport.emit(target.socketId, "room:kicked", { reason: "The host removed you from the table." });
-    this.removeMember(target.id, "kicked");
+    const ban = p.ban === true && !target.bot;
+    if (ban) {
+      this.banned.add(target.token);
+      if (target.device) this.banned.add(target.device);
+    }
+    const reason = ban ? "The host banned you from this table." : "The host removed you from the table.";
+    if (target.socketId) this.mgr.transport.emit(target.socketId, "room:kicked", { reason });
+    this.removeMember(target.id, ban ? "banned" : "kicked");
   }
 
   addBot(byId: string): void {
@@ -525,10 +555,13 @@ export class Room {
     const text = cleanText(p.text, MAX_CHAT);
     if (!text) return;
     const now = Date.now();
-    const { chatWindowMs, chatMaxPerWindow } = this.mgr.timing;
+    const { chatWindowMs, chatMaxPerWindow, chatMinGapMs, chatRepeatMs } = this.mgr.timing;
     m.chatTimes = m.chatTimes.filter((t) => now - t < chatWindowMs);
-    if (m.chatTimes.length >= chatMaxPerWindow) return; // rate limited: drop silently
+    const lastAt = m.chatTimes[m.chatTimes.length - 1] ?? -Infinity;
+    if (m.chatTimes.length >= chatMaxPerWindow || now - lastAt < chatMinGapMs) throw new RoomError("Slow down a little.");
+    if (m.lastChat && m.lastChat.text.toLowerCase() === text.toLowerCase() && now - m.lastChat.at < chatRepeatMs) throw new RoomError("You just said that.");
     m.chatTimes.push(now);
+    m.lastChat = { text, at: now };
     this.pushChat({ kind: "chat", playerId: m.id, name: m.name, text });
   }
 
@@ -608,7 +641,7 @@ export class RoomManager {
     const settings = module.sanitizeSettings(p.settings);
     const code = this.newCode();
     const room = new Room(code, module, settings, "", this);
-    const member = room.addMember(p.name, socketId);
+    const member = room.addMember(p.name, socketId, false, cleanDevice(p.device));
     room.tableName = cleanText(p.tableName, MAX_TABLE_NAME) || `${member.name}'s table`;
     this.rooms.set(code, room);
     this.bindings.set(socketId, { code, playerId: member.id });
@@ -623,6 +656,8 @@ export class RoomManager {
     if (!room) throw new RoomError("No table with that code.");
 
     const token = typeof p.token === "string" && p.token.length <= 64 ? p.token : null;
+    const device = cleanDevice(p.device);
+    if (room.isBanned(token, device)) throw new RoomError("The host has banned you from this table.");
     const existing = token ? [...room.members.values()].find((m) => m.token === token) : undefined;
     if (existing) {
       this.releaseSocket(socketId, { code: room.code, playerId: existing.id });
@@ -634,7 +669,7 @@ export class RoomManager {
     if (room.members.size >= room.maxPlayers) throw new RoomError("This table is full.");
     this.releaseSocket(socketId);
     // addMember broadcasts straight to member socket ids, so the new socket gets room/game state too.
-    const member = room.addMember(p.name, socketId);
+    const member = room.addMember(p.name, socketId, false, device);
     this.bindings.set(socketId, { code: room.code, playerId: member.id });
     return this.result(room, member.id);
   }
@@ -698,9 +733,8 @@ export class RoomManager {
   }
 
   chat(socketId: string, payload: unknown): void {
-    const b = this.bindings.get(socketId);
-    const room = b && this.rooms.get(b.code);
-    if (room) room.sendChat(b.playerId, asObj(payload));
+    const { room, playerId } = this.seatOf(socketId);
+    room.sendChat(playerId, asObj(payload));
   }
 
   gameAction(socketId: string, action: unknown): void {

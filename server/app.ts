@@ -109,7 +109,7 @@ export function createServer(opts: ServerOptions = {}): AppServer {
     socket.on("room:kick", (p, ack) => respond(ack, () => rooms.kick(socket.id, p)));
     socket.on("room:addBot", (ack) => respond(ack, () => rooms.addBot(socket.id)));
     socket.on("room:rename", (p, ack) => respond(ack, () => rooms.rename(socket.id, p)));
-    socket.on("chat:send", (p) => quietly(() => rooms.chat(socket.id, p)));
+    socket.on("chat:send", (p, ack) => respond(ack, () => rooms.chat(socket.id, p)));
     socket.on("game:action", (a, ack) => respond(ack, () => rooms.gameAction(socket.id, a)));
     socket.on("game:command", (c, ack) => respond(ack, () => rooms.gameCommand(socket.id, c)));
     socket.on("disconnect", () => quietly(() => rooms.disconnect(socket.id)));

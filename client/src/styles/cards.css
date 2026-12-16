@@ -1,5 +1,5 @@
 /* ============================================================
-   Deckhouse deck: faces, backs, jokers, states. Shared by every game.
+   cardCasino deck: faces, backs, jokers, states. Shared by every game.
    Everything scales from --card-w. 1 "unit" (--u) = 1/200 of the width,
    the same grid the artwork in components/deck/art.ts is drawn on.
    ============================================================ */
@@ -62,8 +62,9 @@
   .card .ix .r { font-size: calc(var(--u) * 104); font-weight: 650; letter-spacing: -0.04em; }
   .card .ix .r.ten { font-size: calc(var(--u) * 88); letter-spacing: -0.13em; translate: 0 0; transform-origin: 0 50%; transform: scaleX(0.82); }
   .card .ix .s { display: none; }
+  /* Suit sits under the rank on the left: fanned and overlapped cards cover the right side, never this column. */
   .card .art {
-    inset: auto calc(var(--u) * 12) calc(var(--u) * 14) auto;
+    inset: auto auto calc(var(--u) * 14) calc(var(--u) * 12);
     width: calc(var(--u) * 104); height: calc(var(--u) * 104);
     background-image: var(--art-sm);
   }

@@ -251,7 +251,8 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
           onDraw(e);
           break;
         case "shuffle":
-          sfx.shuffle();
+          // Only the shuffler and the player about to draw from them hear it.
+          if (e.playerId === meId || (view.turnId === meId && view.targetId === e.playerId)) sfx.shuffle();
           if (e.playerId === meId) setShuffleKey((k) => k + 1);
           else {
             setSeatFx((s) => ({ ...s, [e.playerId]: e.seq }));
@@ -398,9 +399,27 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
       toast(e.message);
     });
   };
+  // Shuffle cooldown (the server allows one per 1.5 s and 3 between draws).
+  const [shuffleCooling, setShuffleCooling] = useState(false);
+  const coolTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(coolTimer.current), []);
+  const shufflesSinceDraw = useMemo(() => {
+    let n = 0;
+    for (let i = view.log.length - 1; i >= 0; i--) {
+      const e = view.log[i];
+      if (e.kind === "draw" || e.kind === "deal") break;
+      if (e.kind === "shuffle" && e.playerId === meId) n++;
+    }
+    return n;
+  }, [view.log, meId]);
+  const shuffleSpent = shufflesSinceDraw >= 3;
   const doShuffle = () => {
+    if (shuffleCooling || shuffleSpent) return;
     setLocal(null);
-    actions.game({ type: "shuffle" }).catch((e: Error) => toast(e.message));
+    setShuffleCooling(true);
+    clearTimeout(coolTimer.current);
+    coolTimer.current = setTimeout(() => setShuffleCooling(false), 1600);
+    actions.game({ type: "shuffle" }).catch(() => {});
   };
   const move = (from: number, to: number) => {
     if (from === to) return;
@@ -492,7 +511,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
   const stageNode = (
     <div className={"jk-stage" + (portrait ? " is-portrait" : "") + (myTurn ? " is-picking" : "") + (uhoh ? " uhoh-" + (uhoh % 2) : "")} ref={stageRef}>
       <div className={"jk-wrap" + (portrait ? " portrait" : "")} ref={wrapRef}>
-        <div className="felt"><div className="felt-mark">Deckhouse</div></div>
+        <div className="felt"><div className="felt-mark">cardCasino</div></div>
         <Heap discards={view.discards} hidden={hidden} />
         {arrow}
         {seated.map((p) => (
@@ -538,7 +557,13 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
         {showTools && (
           <div className="jk-tools">
             <button className="btn sm ghost" onClick={sortHand} title="Sort your cards by rank">Sort</button>
-            <button className="btn sm" onClick={doShuffle} title="Shuffle your hand so nobody can track a card" aria-label="Shuffle your hand">
+            <button
+              className={"btn sm" + (shuffleCooling ? " is-cooling" : "")}
+              onClick={doShuffle}
+              disabled={shuffleCooling || shuffleSpent}
+              title={shuffleSpent ? "You can shuffle again after the next card is taken" : "Shuffle your hand so nobody can track a card"}
+              aria-label="Shuffle your hand"
+            >
               <ShuffleIcon /> <span className="lbl">Shuffle</span>
             </button>
           </div>

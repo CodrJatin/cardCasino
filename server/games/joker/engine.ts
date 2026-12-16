@@ -18,7 +18,14 @@ export interface JokerState {
   loserId: string | null;
   log: JokerLog[];
   seq: number;
+  /** Shuffle rate limit per player: when they last shuffled, and how many times since the last draw. */
+  shuffles: Record<string, { at: number; n: number }>;
 }
+
+/** At most one shuffle per player per this many ms... */
+export const SHUFFLE_COOLDOWN_MS = 1500;
+/** ...and at most this many shuffles per player between two draws. */
+export const MAX_SHUFFLES_PER_DRAW = 3;
 
 type LogInput = JokerLog extends infer E ? (E extends JokerLog ? Omit<E, "seq" | "ts"> : never) : never;
 function log(s: JokerState, e: LogInput): void {
@@ -93,7 +100,7 @@ export function deal(o: { players: string[]; gameNo: number; rng: () => number }
   const hands: Record<string, AnyCard[]> = Object.fromEntries(o.players.map((id) => [id, []]));
   const first = (o.gameNo - 1) % o.players.length;
   deck.forEach((c, i) => hands[o.players[(first + i) % o.players.length]].push(c));
-  const s: JokerState = { gameNo: o.gameNo, order: o.players.slice(), hands, safe: [], turnId: null, discards: [], lastDraw: null, loserId: null, log: [], seq: 0 };
+  const s: JokerState = { gameNo: o.gameNo, order: o.players.slice(), hands, safe: [], turnId: null, discards: [], lastDraw: null, loserId: null, log: [], seq: 0, shuffles: {} };
   log(s, { kind: "deal", game: o.gameNo });
   for (const id of o.players) {
     const pairs = removePairs(hands[id]);
@@ -111,13 +118,18 @@ export function deal(o: { players: string[]; gameNo: number; rng: () => number }
   return s;
 }
 
-export function apply(s: JokerState, id: string, a: JokerAction, rng: () => number): void {
+/** `now` is the server clock (ms), only used to rate-limit shuffles. */
+export function apply(s: JokerState, id: string, a: JokerAction, rng: () => number, now = Date.now()): void {
   if (s.loserId !== null || s.turnId === null) throw new GameError("The game is over.");
   const hand = s.hands[id];
   if (!hand) throw new GameError("You're not in this game.");
 
   if (a.type === "shuffle") {
     if (hand.length < 2) return;
+    const lim = s.shuffles[id];
+    if (lim && now - lim.at < SHUFFLE_COOLDOWN_MS) throw new GameError("You just shuffled.");
+    if (lim && lim.n >= MAX_SHUFFLES_PER_DRAW) throw new GameError("That's enough shuffling until the next card is taken.");
+    s.shuffles[id] = { at: now, n: (lim?.n ?? 0) + 1 };
     s.hands[id] = shuffled(hand, rng);
     log(s, { kind: "shuffle", playerId: id });
     return;
@@ -148,6 +160,8 @@ export function apply(s: JokerState, id: string, a: JokerAction, rng: () => numb
   // A drawn card that doesn't pair goes to a random spot, so nobody can track it by position.
   if (!paired) hand.splice(Math.floor(rng() * (hand.length + 1)), 0, card);
   log(s, { kind: "draw", playerId: id, fromId, index: a.index, paired });
+  // Any draw resets everyone's shuffle count (the cooldown still applies).
+  for (const p of Object.keys(s.shuffles)) s.shuffles[p].n = 0;
   s.lastDraw = { seq: s.seq, playerId: id, fromId, index: a.index, card, paired };
   markSafe(s, fromId);
   markSafe(s, id);

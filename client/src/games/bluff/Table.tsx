@@ -16,9 +16,9 @@ import { sfx } from "../../lib/sound";
 import { actions, useStore } from "../../lib/store";
 import { toast } from "../../lib/ui";
 import { Actions } from "./Actions";
-import { BurnMoment, Claim, Pile, RevealMoment, WinBurst, type RevealMomentData } from "./Centre";
+import { BurnMoment, Claim, Pile, pileClusterTarget, RevealMoment, WinBurst, type Pt, type RevealMomentData } from "./Centre";
 import { bluffFeed } from "./feed";
-import { cardsWord, countOf, rankName } from "./format";
+import { cardsWord, countOf, rankGlyph, rankName } from "./format";
 import { Hand, handKeys } from "./Hand";
 import "./bluff.css";
 
@@ -26,7 +26,6 @@ import "./bluff.css";
    Bluff table
    ===================================================================== */
 
-type Pt = { x: number; y: number };
 interface Flight {
   id: number;
   from: Pt;
@@ -45,14 +44,45 @@ interface BurnData {
   count: number;
   leaderId: string;
 }
+type BubbleSide = "above" | "below" | "left" | "right";
 
 let uid = 0;
 const CENTRE: Pt = { x: 50, y: 50 };
 
-/** Seat badges from what each player did most recently this round. */
+const CODE_TO_RANK: Record<string, Rank> = {
+  Digit2: "2", Numpad2: "2",
+  Digit3: "3", Numpad3: "3",
+  Digit4: "4", Numpad4: "4",
+  Digit5: "5", Numpad5: "5",
+  Digit6: "6", Numpad6: "6",
+  Digit7: "7", Numpad7: "7",
+  Digit8: "8", Numpad8: "8",
+  Digit9: "9", Numpad9: "9",
+  Digit0: "T", Numpad0: "T",
+  Digit1: "T", Numpad1: "T",
+  KeyT: "T",
+  KeyJ: "J",
+  KeyQ: "Q",
+  KeyK: "K",
+  KeyA: "A",
+};
+
+function bubbleSide(pos: Pt): BubbleSide {
+  if (pos.y > 85) return "above";
+  if (pos.y < 16) return "below";
+  return pos.x < 50 ? "right" : "left";
+}
+
+/** Seat badges from non-play events this round (plays use speech bubbles instead). */
 function seatBadges(log: BluffLog[]) {
   const m = new Map<string, { text: string; cls: string }>();
-  const set = (id: string, text: string, cls: string) => !m.has(id) && m.set(id, { text, cls });
+  const acted = new Set<string>();
+  const set = (id: string, text: string, cls: string) => {
+    if (!acted.has(id)) {
+      acted.add(id);
+      m.set(id, { text, cls });
+    }
+  };
   for (let i = log.length - 1; i >= 0; i--) {
     const e = log[i];
     if (e.kind === "deal" || e.kind === "burn") break;
@@ -62,7 +92,7 @@ function seatBadges(log: BluffLog[]) {
       set(e.playerId, "Called", "bf-called");
       break;
     } else if (e.kind === "lead" || e.kind === "play") {
-      set(e.playerId, `Played ${e.count}`, "bf-played");
+      acted.add(e.playerId);
       if (e.kind === "lead") break;
     } else if (e.kind === "pass") set(e.playerId, "Pass", "fold");
   }
@@ -76,9 +106,10 @@ export function BluffTable({ room }: { room: RoomView }) {
   const skew = useStore((s) => s.skew);
   const portrait = usePortrait();
   const tableRef = useRef<HTMLDivElement>(null);
-  const pileRef = useRef<HTMLDivElement>(null);
+  const infoRef = useRef<HTMLDivElement>(null);
   const handBoxRef = useRef<HTMLDivElement>(null);
   const [tableSize, setTableSize] = useState({ w: 900, h: 470 });
+  const [infoSize, setInfoSize] = useState({ w: 136, h: 158 });
 
   useLayoutEffect(() => {
     const el = tableRef.current;
@@ -104,6 +135,10 @@ export function BluffTable({ room }: { room: RoomView }) {
       return seatPoint((i - myIdx + total) % total, total, "seat", portrait);
     },
     [seated, myIdx, total, portrait],
+  );
+  const pileSeats = useMemo(
+    () => seated.map((p) => ({ pos: posOf(p.id), isMe: p.id === meId })),
+    [seated, posOf, meId],
   );
 
   /* ---------- your hand + selection ---------- */
@@ -164,6 +199,16 @@ export function BluffTable({ room }: { room: RoomView }) {
   const seen = useRef<{ game: number; stamp: number; seq: number } | null>(null);
   const prevView = useRef<BluffView | null>(null);
 
+  useLayoutEffect(() => {
+    const el = infoRef.current;
+    if (!el) return;
+    const measure = () => setInfoSize({ w: el.offsetWidth, h: el.offsetHeight });
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [!!view, view?.phase, view?.winnerId, !!moment]);
+
   useEffect(() => {
     if (!view) return;
     const prev = prevView.current;
@@ -176,8 +221,15 @@ export function BluffTable({ room }: { room: RoomView }) {
     const sameGame = last.game === view.gameNo && last.stamp === stamp;
     const fresh = view.log.filter((e) => e.seq > (sameGame ? last.seq : 0));
     const add: Flight[] = [];
+    const resetAt = fresh.reduce((m, x, i) => (x.kind === "deal" || x.kind === "burn" || x.kind === "call" ? i : m), -1);
+    let tailPlays = 0;
+    for (let i = resetAt + 1; i < fresh.length; i++) {
+      if (fresh[i].kind === "lead" || fresh[i].kind === "play") tailPlays++;
+    }
+    let tailIdx = 0;
 
-    for (const e of fresh) {
+    for (let fi = 0; fi < fresh.length; fi++) {
+      const e = fresh[fi];
       switch (e.kind) {
         case "deal": {
           const t = tableRef.current?.getBoundingClientRect();
@@ -191,11 +243,24 @@ export function BluffTable({ room }: { room: RoomView }) {
           break;
         }
         case "lead":
-        case "play":
+        case "play": {
+          const clusterIdx = fi > resetAt ? Math.max(0, view.pilePlays.length - tailPlays + tailIdx++) : 0;
           if (e.playerId === meId && Date.now() - selfFlyAt.current < 4000) break;
-          add.push({ id: ++uid, from: posOf(e.playerId), to: CENTRE, n: e.count, delay: 0 });
+          add.push({
+            id: ++uid,
+            from: posOf(e.playerId),
+            to: pileClusterTarget(posOf(e.playerId), view.gameNo, clusterIdx, tableSize, {
+              infoSize,
+              count: e.count,
+              isMe: e.playerId === meId,
+              seats: pileSeats,
+            }),
+            n: e.count,
+            delay: 0,
+          });
           for (let i = 0; i < Math.min(e.count, 4); i++) sfx.card(i * 0.06);
           break;
+        }
         case "pass":
           sfx.fold();
           break;
@@ -268,10 +333,20 @@ export function BluffTable({ room }: { room: RoomView }) {
       return;
     }
     setSel(new Set());
-    const p = pileRef.current?.getBoundingClientRect() ?? tableRef.current?.getBoundingClientRect();
-    if (p && items.length) {
+    const tRect = tableRef.current?.getBoundingClientRect();
+    if (tRect && items.length) {
+      const targetPct = pileClusterTarget(posOf(meId), view.gameNo, view.pilePlays.length, { w: tRect.width, h: tRect.height }, {
+        infoSize,
+        count: cards.length,
+        isMe: true,
+        seats: pileSeats,
+      });
       const id = ++uid;
-      setSelfFly({ id, items, to: { x: p.left + p.width / 2, y: p.top + p.height / 2 } });
+      setSelfFly({
+        id,
+        items,
+        to: { x: tRect.left + (targetPct.x / 100) * tRect.width, y: tRect.top + (targetPct.y / 100) * tRect.height },
+      });
       items.forEach((_, i) => sfx.card(i * 0.06));
       setTimeout(() => setSelfFly((s) => (s?.id === id ? null : s)), 900);
     }
@@ -279,20 +354,60 @@ export function BluffTable({ room }: { room: RoomView }) {
   const pass = () => myTurn && you?.canPass && run({ type: "pass" });
   const call = () => myTurn && you?.canCall && run({ type: "call" });
 
-  // Keyboard: Enter plays, P passes, B calls bluff (not while typing or on a focused control).
+  // Keyboard: 2–A picks a card of that rank (Shift unpicks); Enter plays when picked, P passes, B calls bluff.
+  // The handler is swapped in on every render and read through a ref, so quick key runs (K, K, Enter)
+  // never see a stale hand or selection waiting for an effect to re-subscribe.
+  const onKeyRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  onKeyRef.current = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest("input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], .menu")) return;
+
+    const rank = CODE_TO_RANK[e.code];
+    if (rank && view && view.phase !== "over" && you && hand.length > 0) {
+      let matchKey: string | null = null;
+      if (e.shiftKey) {
+        for (let i = hand.length - 1; i >= 0; i--) {
+          if (hand[i][0] === rank && sel.has(keys[i])) {
+            matchKey = keys[i];
+            break;
+          }
+        }
+      } else {
+        for (let i = 0; i < hand.length; i++) {
+          if (hand[i][0] === rank && !sel.has(keys[i])) {
+            matchKey = keys[i];
+            break;
+          }
+        }
+      }
+      if (matchKey) {
+        e.preventDefault();
+        toggle(matchKey);
+      }
+      return;
+    }
+
+    if (!myTurn || !you || busy || e.repeat) return;
+    const k = e.key.toLowerCase();
+    if (k === "enter" && !e.shiftKey && !t?.closest("button, .card")) {
+      if (pickedCards.length > 0) {
+        e.preventDefault();
+        play();
+      }
+    } else if ((e.code === "KeyP" || k === "p") && !e.shiftKey && you.canPass) {
+      e.preventDefault();
+      pass();
+    } else if ((e.code === "KeyB" || k === "b") && !e.shiftKey && you.canCall) {
+      e.preventDefault();
+      call();
+    }
+  };
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (!myTurn || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (t.closest("input, textarea, select, [role=dialog], [role=alertdialog], .menu")) return;
-      const k = e.key.toLowerCase();
-      if (k === "enter" && !t.closest("button, .card")) play();
-      else if (k === "p") pass();
-      else if (k === "b") call();
-    };
+    const onKey = (e: KeyboardEvent) => onKeyRef.current(e);
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+  }, []);
 
   /* ---------- feed ---------- */
   const feedCache = useRef(new Map<string, FeedItem>());
@@ -301,6 +416,20 @@ export function BluffTable({ room }: { room: RoomView }) {
   /* ---------- clock ---------- */
   const deadline = view?.turnDeadline ?? null;
   useTicker(!!deadline && view?.phase === "playing", 500);
+
+  const bubbles = useMemo(() => {
+    const m = new Map<string, { count: number; rank: Rank; playIndex: number; isLatest: boolean }>();
+    if (!view || view.phase !== "playing" || !view.claim || !view.pilePlays.length) return m;
+    view.pilePlays.forEach((p, idx) => {
+      m.set(p.playerId, {
+        count: p.count,
+        rank: view.claim!,
+        playIndex: idx,
+        isLatest: idx === view.pilePlays.length - 1,
+      });
+    });
+    return m;
+  }, [view]);
 
   if (!view) return <Shuffle label="Taking your seat" sub={room.tableName} />;
 
@@ -359,8 +488,8 @@ export function BluffTable({ room }: { room: RoomView }) {
       <div className="felt" />
       {!showWin && (
         <div className={"bf-centre" + (moment || burn ? " hushed" : "")}>
-          <Pile ref={pileRef} plays={view.pilePlays} gameNo={view.gameNo} live={!!last && !over} />
-          <div className="bf-centre-info">
+          <Pile plays={view.pilePlays} gameNo={view.gameNo} live={!!last && !over} posOf={posOf} size={tableSize} infoSize={infoSize} meId={meId} seats={pileSeats} />
+          <div className="bf-centre-info" ref={infoRef}>
             <Claim rank={view.claim} eyebrow={claimEyebrow} sub={claimSub} dealing={view.phase === "dealing"} />
             {last && view.claim && !over && (
               <span className="bf-last" key={`${last.playerId}-${view.pileCount}`}>
@@ -379,13 +508,15 @@ export function BluffTable({ room }: { room: RoomView }) {
         const waiting = !vp || vp.waiting;
         const turn = view.phase === "playing" && view.turnId === p.id;
         const b = waiting ? { text: "Next game", cls: "status" } : badges.get(p.id) ?? null;
+        const bub = waiting ? undefined : bubbles.get(p.id);
+        const pos = posOf(p.id);
         const fan = Math.min(7, n === 0 ? 0 : 1 + Math.floor(n / 4));
         return (
           <SeatPod
             key={p.id}
             player={p}
             isMe={isMe}
-            pos={posOf(p.id)}
+            pos={pos}
             sub={waiting ? "Watching" : <span className={n <= 2 && !over ? "bf-low" : ""}>{cardsWord(n)}</span>}
             badge={b}
             turn={turn}
@@ -393,7 +524,7 @@ export function BluffTable({ room }: { room: RoomView }) {
             turnSeconds={p.connected ? view.settings.turnSeconds : 20}
             skew={skew}
             timerKey={`${view.gameNo}-${view.turnId}-${view.log.length}`}
-            className={"bf-seat" + (view.winnerId === p.id ? " winner" : "") + (waiting ? " idle" : "")}
+            className={"bf-seat" + (view.winnerId === p.id ? " winner" : "") + (waiting ? " idle" : "") + (bub?.isLatest ? " bf-has-latest" : "")}
           >
             {!isMe && fan > 0 && (
               <div className={"bf-fan" + (view.phase === "dealing" ? " dealing" : "")} aria-hidden="true">
@@ -403,6 +534,15 @@ export function BluffTable({ room }: { room: RoomView }) {
                   </span>
                 ))}
               </div>
+            )}
+            {bub && (
+              <ClaimBubble
+                key={`${view.gameNo}-${bub.playIndex}`}
+                count={bub.count}
+                rank={bub.rank}
+                side={bubbleSide(pos)}
+                latest={bub.isLatest}
+              />
             )}
           </SeatPod>
         );
@@ -421,7 +561,7 @@ export function BluffTable({ room }: { room: RoomView }) {
       ))}
 
       {burn && !moment && (
-        <BurnMoment key={burn.key} plays={burn.plays} gameNo={view.gameNo} count={burn.count} leader={burn.leaderId === meId ? "your lead" : `${nameOf(burn.leaderId)} leads`} onDone={() => setBurn(null)} />
+        <BurnMoment key={burn.key} plays={burn.plays} gameNo={view.gameNo} count={burn.count} leader={burn.leaderId === meId ? "your lead" : `${nameOf(burn.leaderId)} leads`} posOf={posOf} size={tableSize} infoSize={infoSize} meId={meId} seats={pileSeats} onDone={() => setBurn(null)} />
       )}
       {moment && (
         <RevealMoment
@@ -502,7 +642,10 @@ export function BluffTable({ room }: { room: RoomView }) {
       <div className="bf-main">
         <div className="bf-hand-box" ref={handBoxRef} hidden={over && !hand.length}>
           {you && hand.length > 0 ? (
-            <Hand cards={hand} selected={sel} onToggle={toggle} locked={over || view.phase === "dealing"} dealFrom={dealFrom} dim={over} />
+            <>
+              <Hand cards={hand} selected={sel} onToggle={toggle} locked={over || view.phase === "dealing"} dealFrom={dealFrom} dim={over} />
+              {!over && <p className="bf-key-hint" aria-hidden="true">Keys: 2–A pick · Shift unpick</p>}
+            </>
           ) : (
             <div className={"bf-hand-empty" + (over ? " quiet" : "")}>{you ? (over ? "No cards left" : "No cards left in your hand") : "Your cards appear here next game"}</div>
           )}
@@ -529,6 +672,27 @@ export function BluffTable({ room }: { room: RoomView }) {
           document.body,
         )}
     </>
+  );
+}
+
+/** Speech bubble showing a player's claimed play for the current round. */
+function ClaimBubble({ count, rank, side, latest }: { count: number; rank: Rank; side: BubbleSide; latest: boolean }) {
+  const stack = Math.min(count, 4);
+  return (
+    <div className={`bf-bubble side-${side}${latest ? " latest" : ""}`} aria-label={`Claimed ${countOf(count, rank)}`}>
+      <span className="bf-bub-cards" style={{ ["--n" as string]: stack } as CSSProperties} aria-hidden="true">
+        {Array.from({ length: stack }, (_, k) => (
+          <span key={k} className="bf-bub-c" style={{ ["--k" as string]: k } as CSSProperties}>
+            <Card code={null} />
+          </span>
+        ))}
+      </span>
+      <span className="bf-bub-txt">
+        <span className="bf-bub-n">{count}</span>
+        <span className="bf-bub-x">×</span>
+        <b className="bf-bub-r">{rankGlyph(rank)}</b>
+      </span>
+    </div>
   );
 }
 

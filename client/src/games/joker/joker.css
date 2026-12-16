@@ -214,6 +214,14 @@
 .jk-dock.is-target .jk-status::before { background: var(--danger); }
 .jk-tools { display: flex; gap: 6px; flex: none; }
 .jk-tools .btn { gap: 6px; }
+.jk-tools .btn { position: relative; overflow: hidden; }
+/* Cooldown sweep after a shuffle: a gold bar drains along the bottom edge. */
+.jk-tools .btn.is-cooling::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: #e0b062; transform-origin: left; animation: jk-cool 1.6s linear forwards;
+}
+@keyframes jk-cool { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .jk-tools .btn.is-cooling::after { animation: none; transform: scaleX(0); } }
 .jk-dock-body { display: grid; justify-items: center; align-items: end; min-width: 0; }
 
 /* ---------- your hand ---------- */

@@ -30,7 +30,7 @@ describe("joker engine", () => {
           continue;
         }
         const id = s.turnId;
-        if (r() < 0.1) e.apply(s, id, { type: "shuffle" }, r);
+        if (r() < 0.1) e.apply(s, id, { type: "shuffle" }, r, steps * 2000);
         e.apply(s, id, e.timeoutAction(s, id, r), r);
         const held = Object.values(s.hands).reduce((a, h) => a + h.length, 0);
         if (g % 17 !== 0) expect(held + s.discards.length * 2).toBe(53);
@@ -42,6 +42,26 @@ describe("joker engine", () => {
       expect(s.turnId).toBeNull();
       if (s.loserId) expect(s.hands[s.loserId].some(isJoker)).toBe(true);
       expect(s.safe.length).toBe(s.order.length - (s.loserId ? 1 : 0));
+    }
+  });
+
+  it("rate-limits shuffles: a cooldown, and a cap between draws", () => {
+    const s = e.deal({ players: ["a", "b", "c"], gameNo: 1, rng: rng(9) });
+    const r = rng(3);
+    const id = s.order.find((p) => s.hands[p].length > 1 && p !== s.turnId)!;
+    const shuffle = (now: number) => e.apply(s, id, { type: "shuffle" }, r, now);
+    shuffle(0);
+    expect(() => shuffle(1000)).toThrow("You just shuffled.");
+    shuffle(1600);
+    shuffle(3200);
+    expect(() => shuffle(10_000)).toThrow(/enough shuffling/);
+    expect(s.log.filter((x) => x.kind === "shuffle")).toHaveLength(3);
+    // Any draw resets the count.
+    const t = s.turnId!;
+    e.apply(s, t, e.timeoutAction(s, t, r), r, 10_000);
+    if (s.turnId && s.hands[id].length > 1) {
+      shuffle(10_500);
+      expect(() => shuffle(11_000)).toThrow("You just shuffled.");
     }
   });
 });

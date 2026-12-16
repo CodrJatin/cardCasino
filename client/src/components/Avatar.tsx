@@ -1,19 +1,29 @@
 import type { ReactNode } from "react";
+import "../styles/avatars.css";
+import { AvatarArt } from "./avatars";
 
-/** 12 duotone avatar gradients; RoomPlayer.avatar indexes into this. */
+/** 20 avatar ring/backdrop accent pairs; RoomPlayer.avatar indexes into this. */
 export const AVATARS: [string, string][] = [
-  ["#c9953f", "#6b4a1d"],
-  ["#b0577a", "#4f1f35"],
-  ["#4f7fb8", "#1f3554"],
-  ["#5f9e86", "#1f4136"],
-  ["#7d6bc4", "#2d2552"],
-  ["#c2704a", "#55291a"],
-  ["#8a9a4b", "#363d19"],
-  ["#4aa3b5", "#16414a"],
-  ["#b65a52", "#4a1d1a"],
-  ["#9a7fb0", "#3a2b47"],
-  ["#5c8f5a", "#203a1f"],
-  ["#a88a5a", "#3f3220"],
+  ["#d46a3e", "#163834"],
+  ["#e0b062", "#242c44"],
+  ["#e0b062", "#4c2330"],
+  ["#d8b384", "#2c382c"],
+  ["#d48278", "#2d3f4a"],
+  ["#e0b062", "#5e4425"],
+  ["#e0b062", "#1d2433"],
+  ["#df8838", "#1b3533"],
+  ["#f3ecdf", "#522e2b"],
+  ["#e0b062", "#1c2e38"],
+  ["#d05c49", "#23203d"],
+  ["#e0983e", "#274156"],
+  ["#e0b062", "#3b2a3e"],
+  ["#e0b062", "#173a36"],
+  ["#3d9978", "#452820"],
+  ["#f6d699", "#1f2c3d"],
+  ["#e0b062", "#161b30"],
+  ["#e2a148", "#1e3633"],
+  ["#599b72", "#232c3d"],
+  ["#a3abb7", "#47323b"],
 ];
 
 export const initials = (name: string) => {
@@ -26,8 +36,10 @@ export const initials = (name: string) => {
 export function Avatar({ name, avatar, size, children, className = "" }: { name: string; avatar: number; size?: "sm" | "lg"; children?: ReactNode; className?: string }) {
   const [a1, a2] = AVATARS[((avatar % AVATARS.length) + AVATARS.length) % AVATARS.length];
   return (
-    <div className={`avatar ${size ?? ""} ${className}`} style={{ ["--a1" as string]: a1, ["--a2" as string]: a2 }} aria-hidden="true">
-      {initials(name)}
+    <div className={`avatar ${size ?? ""} ${className}`} style={{ ["--a1" as string]: a1, ["--a2" as string]: a2 }} title={name} aria-hidden="true">
+      <span className="avatar-art">
+        <AvatarArt index={avatar} />
+      </span>
       {children}
     </div>
   );

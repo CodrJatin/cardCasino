@@ -1,5 +1,7 @@
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { freshDeck } from "../../../shared/cards";
+import { Avatar } from "../components/Avatar";
+import { AVATAR_COUNT, AVATAR_NAMES } from "../components/avatars";
 import { Card, MiniCard } from "../components/Card";
 
 const SIZES = [30, 44, 64, 92, 140];
@@ -41,7 +43,7 @@ export function DeckPreview() {
   return (
     <main style={wrap}>
       <header style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
-        <h1 style={{ ...h2, fontSize: 30, margin: 0 }}>Deckhouse deck</h1>
+        <h1 style={{ ...h2, fontSize: 30, margin: 0 }}>cardCasino deck</h1>
         <div style={{ display: "flex", gap: 6 }}>
           {SIZES.map((s) => (
             <button key={s} className={"btn sm" + (s === size ? " gold" : " ghost")} onClick={() => setSize(s)}>
@@ -160,6 +162,24 @@ export function DeckPreview() {
             12px: <MiniCard code="Jc" /> <MiniCard code="8h" /> <MiniCard code="Ad" />
           </span>
         </p>
+      </Section>
+
+      <Section title="Avatars" note={`${AVATAR_COUNT} portraits · 52px & 28px`}>
+        <style>{`.dp-av28 .avatar { width: 28px; height: 28px; }`}</style>
+        <div style={{ display: "grid", gap: 18 }}>
+          <div style={{ ...row, gap: 16 }}>
+            {Array.from({ length: AVATAR_COUNT }, (_, i) => (
+              <Labeled key={i} label={`${i} ${AVATAR_NAMES[i]}`}>
+                <Avatar name={AVATAR_NAMES[i]} avatar={i} size="lg" />
+              </Labeled>
+            ))}
+          </div>
+          <div className="dp-av28" style={{ ...row, gap: 10 }}>
+            {Array.from({ length: AVATAR_COUNT }, (_, i) => (
+              <Avatar key={i} name={AVATAR_NAMES[i]} avatar={i} />
+            ))}
+          </div>
+        </div>
       </Section>
     </main>
   );

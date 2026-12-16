@@ -199,19 +199,27 @@ describe("rooms", () => {
     await waitFor(() => bob.chat.some((m) => m.kind === "system" && m.text === "Bob is now the host."));
   });
 
-  it("rate limits chat", async () => {
+  it("rate limits chat and tells the sender", async () => {
     const { c: host, res } = await createRoom("Alice");
     const { c: bob } = await joinRoom(res.code, "Bob");
     await waitFor(() => host.room!.players.length === 2);
-    for (let i = 0; i < 8; i++) host.s.emit("chat:send", { text: `  hello ${i}  ` });
-    host.s.emit("chat:send", { text: "x".repeat(500) });
-    await new Promise((r) => setTimeout(r, 200));
+    const first = await call(host.s, "chat:send", { text: "  hello  " });
+    expect(first.ok).toBe(true);
+    // Too soon after the last message.
+    expect(await call(host.s, "chat:send", { text: "again" })).toEqual({ ok: false, error: "Slow down a little." });
+    host.s.emit("chat:send", { text: "no ack is fine too" });
+    await new Promise((r) => setTimeout(r, 750));
+    // Same text again.
+    expect(await call(host.s, "chat:send", { text: "HELLO" })).toEqual({ ok: false, error: "You just said that." });
+    expect((await call(host.s, "chat:send", { text: "x".repeat(500) })).ok).toBe(true);
+    await waitFor(() => bob.chat.filter((m) => m.kind === "chat").length === 2);
     const said = bob.chat.filter((m) => m.kind === "chat");
-    expect(said.map((m) => m.text)).toEqual(["hello 0", "hello 1", "hello 2", "hello 3", "hello 4"]);
+    expect(said[0].text).toBe("hello");
+    expect(said[1].text.length).toBe(200);
     // The room snapshot keeps chat too.
     const { c: late } = await joinRoom(res.code, "Late");
     await waitFor(() => late.room !== null);
-    expect(late.room!.chat.filter((m) => m.kind === "chat").length).toBe(5);
+    expect(late.room!.chat.filter((m) => m.kind === "chat").length).toBe(2);
   });
 
   it("lets the host kick a player", async () => {
@@ -225,6 +233,23 @@ describe("rooms", () => {
     await waitFor(() => host.room!.players.length === 1);
     // Kicked socket no longer controls a seat.
     expect((await call(bob.s, "room:rename", { name: "Zed" })).ok).toBe(false);
+  });
+
+  it("bans a player by seat token and browser id", async () => {
+    const { c: host, res } = await createRoom("Alice");
+    const bob = await connect();
+    const bres = await call(bob.s, "room:join", { code: res.code, name: "Bob", device: "device-bob-1234" });
+    expect(bres.ok).toBe(true);
+    await waitFor(() => host.room!.players.length === 2);
+    expect((await call(host.s, "room:kick", { playerId: bres.playerId, ban: true })).ok).toBe(true);
+    await waitFor(() => bob.kicked === "The host banned you from this table.");
+    await waitFor(() => host.room!.players.length === 1);
+    const again = await connect();
+    const banned = { ok: false, error: "The host has banned you from this table." };
+    expect(await call(again.s, "room:join", { code: res.code, name: "Bob", token: bres.token })).toEqual(banned);
+    expect(await call(again.s, "room:join", { code: res.code, name: "Robert", device: "device-bob-1234" })).toEqual(banned);
+    // Someone else (another browser) can still join.
+    expect((await call(again.s, "room:join", { code: res.code, name: "Cara", device: "device-cara-5678" })).ok).toBe(true);
   });
 
   it("renames with dedupe", async () => {

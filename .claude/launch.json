@@ -4,14 +4,32 @@
     {
       "name": "dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "port": 5173
     },
     {
       "name": "mock",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "5174", "--directory", "D:/Projects/cards-games/mock"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "5174",
+        "--directory",
+        "D:/Projects/cards-games/mock"
+      ],
       "port": 5174
+    },
+    {
+      "name": "dev-alt",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set API_PORT=3012&& set PORT=5175&& npm run dev"
+      ],
+      "port": 5175
     }
   ]
 }

@@ -26,6 +26,8 @@ const SPRITE = `
 <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
 <symbol id="i-cards" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="8" y="4" width="11" height="15" rx="2" transform="rotate(8 13.5 11.5)"/><rect x="4" y="5" width="11" height="15" rx="2"/></g></symbol>
 <symbol id="i-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></g></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></g></symbol>
 <symbol id="chip-art" viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="48" fill="#141a24"/>
   <circle cx="50" cy="50" r="48" fill="none" stroke="#e0b062" stroke-width="10" stroke-dasharray="14 11.13"/>
@@ -40,7 +42,7 @@ export function Sprite() {
 
 export type IconName =
   | "logo" | "copy" | "link" | "share" | "book" | "sound" | "mute" | "gear" | "leave" | "panel"
-  | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards";
+  | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards" | "eye" | "users";
 
 export function Icon({ name, className, size }: { name: IconName; className?: string; size?: number }) {
   return (
@@ -54,7 +56,7 @@ export function Brand({ compact }: { compact?: boolean }) {
   return (
     <div className={"brand" + (compact ? " compact" : "")}>
       <Icon name="logo" />
-      Deck<em>house</em>
+      card<em>Casino</em>
     </div>
   );
 }

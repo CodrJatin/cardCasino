@@ -35,3 +35,13 @@
   .holdem-table .between .next-round small { display: none; }
   .holdem-table .self-status { font-size: 12px; }
 }
+
+/* show your cards after the hand */
+.coach .show-btn {
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 4px; height: 28px; padding: 0 11px; border-radius: 999px;
+  border: 1px solid rgba(224,176,98,0.4); background: rgba(224,176,98,0.1); color: var(--gold-hi); font-size: 12px; font-weight: 700;
+  animation: rise 0.3s var(--ease-out); transition: background 0.2s, border-color 0.2s;
+}
+.coach .show-btn:hover:not(:disabled) { background: rgba(224,176,98,0.2); border-color: var(--gold); }
+.coach .show-btn:disabled { border-color: var(--line-2); background: transparent; color: var(--muted); cursor: default; }
+.seat.folded-shown .pod { opacity: 0.7; }

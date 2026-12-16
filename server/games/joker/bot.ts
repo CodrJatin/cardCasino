@@ -25,7 +25,10 @@ export const jokerBot: BotBrain = {
       if (mem.plan?.k !== k) mem.plan = { k, shuffle: rnd() < 0.45 };
       const lastDraw = view.log.map((e) => e.kind).lastIndexOf("draw");
       const done = view.log.slice(lastDraw + 1).some((e) => e.kind === "shuffle" && e.playerId === meId);
-      if (mem.plan.shuffle && !done) return { move: { kind: "action", payload: { type: "shuffle" } }, thinkMs: between(300, 900), key: k };
+      // Stay well inside the server's shuffle cooldown.
+      const lastMine = view.log.filter((e) => e.kind === "shuffle" && e.playerId === meId).pop();
+      const cooling = !!lastMine && Date.now() - lastMine.ts < 2000;
+      if (mem.plan.shuffle && !done && !cooling) return { move: { kind: "action", payload: { type: "shuffle" } }, thinkMs: between(300, 900), key: k };
       return null;
     }
 

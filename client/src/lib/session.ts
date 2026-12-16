@@ -1,8 +1,12 @@
 /** Small localStorage wrapper: display name, seat tokens per table, and personal preferences. */
-const KEY = "deckhouse:v1";
+const KEY = "cardcasino:v1";
+/** Pre-rebrand key: read once so saved names and seats survive the rename. */
+const OLD_KEY = "deckhouse:v1";
 
 interface Saved {
   name?: string;
+  /** Random id for this browser (lets a host ban someone for good). */
+  device?: string;
   seats?: Record<string, { token: string; playerId: string; at: number }>;
   prefs?: Partial<Prefs>;
 }
@@ -16,7 +20,7 @@ const DEFAULT_PREFS: Prefs = { helpers: true, sound: true };
 
 function read(): Saved {
   try {
-    return JSON.parse(localStorage.getItem(KEY) || "{}") as Saved;
+    return JSON.parse(localStorage.getItem(KEY) || localStorage.getItem(OLD_KEY) || "{}") as Saved;
   } catch {
     return {};
   }
@@ -29,7 +33,19 @@ function write(s: Saved) {
   }
 }
 
+function newId(): string {
+  if (typeof crypto !== "undefined" && "randomUUID" in crypto) return crypto.randomUUID();
+  return Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+}
+
 export const session = {
+  device(): string {
+    const s = read();
+    if (s.device) return s.device;
+    const device = newId();
+    write({ ...s, device });
+    return device;
+  },
   name(): string {
     return read().name || "";
   },

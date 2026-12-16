@@ -1,0 +1,35 @@
+.avatar {
+  position: relative;
+}
+
+.avatar.sm {
+  width: 24px;
+  height: 24px;
+}
+
+.avatar-art {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: block;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.avatar-art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    inset 0 0 0 2px color-mix(in srgb, var(--a1) 28%, transparent);
+  pointer-events: none;
+}
+
+.avatar-art svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
