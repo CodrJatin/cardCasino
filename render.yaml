@@ -2,7 +2,9 @@
 # Tables live in memory, so keep this at ONE instance (don't enable autoscaling).
 services:
   - type: web
-    name: deckhouse
+    name: cardcasino
+    repo: https://github.com/CodrJatin/cardCasino
+    branch: main
     runtime: node
     plan: free
     region: singapore  # closest Render region to India
