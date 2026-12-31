@@ -9,6 +9,8 @@ import { Feed, type FeedItem } from "./Feed";
 import { Brand, Icon } from "./Icons";
 import { PlayersPanel } from "./PlayersPanel";
 import { SettingsModal } from "./SettingsModal";
+import { VoiceControls } from "./VoiceControls";
+import { refreshAudioInputs, setAudioInput, setVoiceMode, useVoice } from "../lib/voice";
 
 export interface TableShellProps {
   room: RoomView;
@@ -47,6 +49,8 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
   const [menuOpen, setMenuOpen] = useState(false);
   const [tab, setTab] = useState<"chat" | "players">("chat");
   const isHost = room.hostId === meId;
+  const audioInputs = useVoice((s) => s.audioInputs);
+  const selectedInputId = useVoice((s) => s.selectedInputId);
   const phase = useStore((s) => (s.game as { phase?: string } | null)?.phase);
   /** Hands/rounds in progress can't be abandoned by a game switch. */
   const midRound = phase === "hand" || phase === "dealing" || phase === "playing";
@@ -62,6 +66,10 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
   useEffect(() => {
     if (!narrow) setDrawerOpen(false);
   }, [narrow]);
+
+  useEffect(() => {
+    if (menuOpen && room.voiceEnabled && !narrow) void refreshAudioInputs();
+  }, [menuOpen, room.voiceEnabled, narrow]);
 
   const leave = async () => {
     const ok = await askConfirm({
@@ -102,6 +110,7 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
           </div>
           {info && <div className="blind-info">{info}</div>}
           <div className="spacer" />
+          <VoiceControls />
           {tools}
           <button className="icon-btn hide-sm" title={prefs.sound ? "Mute sounds" : "Turn sounds on"} aria-label="Toggle sound" onClick={() => setPrefs({ sound: !prefs.sound })}>
             <Icon name={prefs.sound ? "sound" : "mute"} />
@@ -114,6 +123,35 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
                   <span>Sounds</span>
                   <span className={"mini-switch" + (prefs.sound ? " on" : "")} />
                 </button>
+                {room.voiceEnabled && (
+                  <>
+                    <button
+                      role="menuitemcheckbox"
+                      aria-checked={prefs.voiceMode === "ptt"}
+                      onClick={() => setVoiceMode(prefs.voiceMode === "ptt" ? "open" : "ptt")}
+                    >
+                      <span>Push to talk <small>(Space)</small></span>
+                      <span className={"mini-switch" + (prefs.voiceMode === "ptt" ? " on" : "")} />
+                    </button>
+                    {!narrow && audioInputs.length > 0 && (
+                      <div className="menu-device">
+                        <label htmlFor="voice-mic-select">Microphone</label>
+                        <select
+                          id="voice-mic-select"
+                          value={selectedInputId}
+                          onChange={(e) => void setAudioInput(e.target.value)}
+                        >
+                          <option value="">System default</option>
+                          {audioInputs.map((d) => (
+                            <option key={d.deviceId} value={d.deviceId}>
+                              {d.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </>
+                )}
                 <button role="menuitem" onClick={() => copyText(inviteUrl(room.code), "Invite link copied")}>Copy invite link</button>
                 {menu && <hr />}
                 {menu}

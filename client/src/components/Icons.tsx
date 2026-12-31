@@ -28,6 +28,10 @@ const SPRITE = `
 <symbol id="i-wifi" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 8.8a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/></g></symbol>
 <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
 <symbol id="i-users" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.5A6.5 6.5 0 0 1 21.5 20"/></g></symbol>
+<symbol id="i-mic" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6"/></g></symbol>
+<symbol id="i-micOff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.9-.8"/><path d="M5 11a7 7 0 0 0 11.7 5.2M19 11c0 1.4-.4 2.7-1.1 3.8M12 18v3M9 21h6"/></g></symbol>
+<symbol id="i-headphones" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/></g></symbol>
+<symbol id="i-phoneOff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 13.3l-2.6 2.6a14.5 14.5 0 0 1-4.8-4.8l2.6-2.6a2 2 0 0 0 .4-2.1L5.1 3.5a2 2 0 0 0-2.1-1.2L2 2.5A2 2 0 0 0 .4 4.7c1.2 9 8.9 16.7 17.9 17.9a2 2 0 0 0 2.2-1.6l.2-1a2 2 0 0 0-1.2-2.1l-2.9-1.2a2 2 0 0 0-2.1.4"/><path d="M15 4l5 5M20 4l-5 5"/></g></symbol>
 <symbol id="chip-art" viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="48" fill="#141a24"/>
   <circle cx="50" cy="50" r="48" fill="none" stroke="#e0b062" stroke-width="10" stroke-dasharray="14 11.13"/>
@@ -42,7 +46,8 @@ export function Sprite() {
 
 export type IconName =
   | "logo" | "copy" | "link" | "share" | "book" | "sound" | "mute" | "gear" | "leave" | "panel"
-  | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards" | "eye" | "users";
+  | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards" | "eye" | "users"
+  | "mic" | "micOff" | "headphones" | "phoneOff";
 
 export function Icon({ name, className, size }: { name: IconName; className?: string; size?: number }) {
   return (

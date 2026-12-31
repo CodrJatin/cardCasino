@@ -11,11 +11,14 @@ import express from "express";
 import { Server } from "socket.io";
 import type { Ack, ClientToServer, ServerToClient } from "../shared/protocol";
 import { RoomManager, userMessage, type RoomTiming } from "./rooms";
+import { createVoiceServiceFromEnv, type VoiceService } from "./voice";
 
 export interface ServerOptions {
   roomTiming?: Partial<RoomTiming>;
   /** Directory with the built client; defaults to ../client next to the bundle. */
   clientDir?: string;
+  /** Optional voice service override (defaults to env-configured LiveKit or disabled). */
+  voice?: VoiceService;
 }
 
 export interface AppServer {
@@ -62,6 +65,7 @@ export function createServer(opts: ServerOptions = {}): AppServer {
     maxHttpBufferSize: 16 * 1024,
   });
 
+  const voice = opts.voice ?? createVoiceServiceFromEnv();
   const rooms = new RoomManager(
     {
       emit: (socketId, event, ...args) => {
@@ -72,6 +76,7 @@ export function createServer(opts: ServerOptions = {}): AppServer {
       },
     },
     opts.roomTiming,
+    voice,
   );
 
   /** Run a handler and always answer the ack (if the client sent one). */
@@ -85,6 +90,19 @@ export function createServer(opts: ServerOptions = {}): AppServer {
       if (msg === null) console.error("[socket] handler error", err);
       reply({ ok: false, error: msg ?? "Something went wrong. Please try again." });
     }
+  }
+
+  /** Async counterpart to respond() for handlers returning promises. */
+  function respondAsync<T extends object>(ack: unknown, fn: () => Promise<T | void>): void {
+    const reply = (typeof ack === "function" ? ack : () => {}) as Ack<any>;
+    fn().then(
+      (out) => reply({ ok: true, ...(out ?? {}) }),
+      (err) => {
+        const msg = userMessage(err);
+        if (msg === null) console.error("[socket] handler error", err);
+        reply({ ok: false, error: msg ?? "Something went wrong. Please try again." });
+      },
+    );
   }
 
   /** For events without an ack: swallow and log unexpected errors. */
@@ -112,6 +130,12 @@ export function createServer(opts: ServerOptions = {}): AppServer {
     socket.on("chat:send", (p, ack) => respond(ack, () => rooms.chat(socket.id, p)));
     socket.on("game:action", (a, ack) => respond(ack, () => rooms.gameAction(socket.id, a)));
     socket.on("game:command", (c, ack) => respond(ack, () => rooms.gameCommand(socket.id, c)));
+    socket.on("voice:token", (p, ack) => {
+      // Handle clients that omit the optional payload and pass ack as the first argument.
+      if (typeof p === "function") return respondAsync(p, () => rooms.voiceToken(socket.id));
+      return respondAsync(ack, () => rooms.voiceToken(socket.id, p));
+    });
+    socket.on("voice:mute", (p, ack) => respondAsync(ack, () => rooms.voiceMute(socket.id, p)));
     socket.on("disconnect", () => quietly(() => rooms.disconnect(socket.id)));
   });
 

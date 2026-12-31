@@ -14,9 +14,11 @@ interface Saved {
 export interface Prefs {
   helpers: boolean;
   sound: boolean;
+  voiceMode: "open" | "ptt";
+  voiceInputId: string;
 }
 
-const DEFAULT_PREFS: Prefs = { helpers: true, sound: true };
+const DEFAULT_PREFS: Prefs = { helpers: true, sound: true, voiceMode: "open", voiceInputId: "" };
 
 function read(): Saved {
   try {

@@ -7,6 +7,8 @@ import { Feed } from "../components/Feed";
 import { PlayersPanel } from "../components/PlayersPanel";
 import { Brand, Icon } from "../components/Icons";
 import { ChatBubble } from "../components/SeatPod";
+import { useIsSpeaking, VoiceAvatarBadge, VoiceControls } from "../components/VoiceControls";
+import type { RoomPlayer } from "../../../shared/protocol";
 import { CLIENT_GAMES } from "../games/registry";
 import { compactSeats, pct, seatPoint } from "../lib/geometry";
 import { inviteUrl, navigate } from "../lib/router";
@@ -63,8 +65,9 @@ export function Lobby({ room }: { room: RoomView }) {
       <header className="topbar">
         <button className="plain" onClick={leave} aria-label="Leave and go home"><Brand /></button>
         <div className="spacer" />
-        {room.gameId === "holdem" && <button className="btn ghost sm" onClick={() => openModal("ranks")}><Icon name="book" />Hand rankings</button>}
-        <button className="btn ghost sm" onClick={leave}><Icon name="leave" />Leave</button>
+        <VoiceControls />
+        {room.gameId === "holdem" && <button className="btn ghost sm topbar-action" onClick={() => openModal("ranks")} aria-label="Hand rankings" title="Hand rankings"><Icon name="book" /><span className="hide-sm">Hand rankings</span></button>}
+        <button className="btn ghost sm topbar-action" onClick={leave} aria-label="Leave" title="Leave"><Icon name="leave" /><span className="hide-sm">Leave</span></button>
       </header>
       <div className="lobby">
         <div className="panel lobby-left">
@@ -120,16 +123,7 @@ export function Lobby({ room }: { room: RoomView }) {
             </div>
             {seats.map(({ key, p, pos }) =>
               p ? (
-                <div key={p.id} className={"seat" + (p.connected ? "" : " away")} style={pct(pos)}>
-                  <div className="pod">
-                    <Avatar name={p.name} avatar={p.avatar} />
-                    <div className="info">
-                      <b>{p.name}{p.id === meId ? " (you)" : ""}</b>
-                      <span>{p.isHost ? "Host" : p.bot ? "Bot" : p.connected ? "Ready" : "Away"}</span>
-                    </div>
-                  </div>
-                  <ChatBubble playerId={p.id} isMe={p.id === meId} pos={pos} />
-                </div>
+                <LobbySeat key={p.id} p={p} isMe={p.id === meId} pos={pos} />
               ) : (
                 <button
                   key={key}
@@ -216,6 +210,25 @@ export function Lobby({ room }: { room: RoomView }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function LobbySeat({ p, isMe, pos }: { p: RoomPlayer; isMe: boolean; pos: { x: number; y: number } }) {
+  const speaking = useIsSpeaking(p.id, p.bot);
+  return (
+    <div className={"seat" + (p.connected ? "" : " away") + (speaking ? " is-speaking" : "")} style={pct(pos)}>
+      <div className="pod">
+        <Avatar name={p.name} avatar={p.avatar} className={speaking ? "is-speaking" : ""}>
+          {p.bot && <span className="bot-tag" title="Computer player">BOT</span>}
+          <VoiceAvatarBadge playerId={p.id} isBot={p.bot} />
+        </Avatar>
+        <div className="info">
+          <b>{p.name}{isMe ? " (you)" : ""}</b>
+          <span>{p.isHost ? "Host" : p.bot ? "Bot" : p.connected ? "Ready" : "Away"}</span>
+        </div>
+      </div>
+      <ChatBubble playerId={p.id} isMe={isMe} pos={pos} />
+    </div>
   );
 }
 

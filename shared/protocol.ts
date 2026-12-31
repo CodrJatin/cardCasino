@@ -47,6 +47,14 @@ export interface RoomView {
   players: RoomPlayer[];
   status: "lobby" | "playing";
   chat: ChatMessage[];
+  /** True when the server has valid LiveKit voice configuration. */
+  voiceEnabled: boolean;
+}
+
+export interface VoiceTokenResult {
+  url: string;
+  token: string;
+  expiresIn: number;
 }
 
 /** Between-round auto-deal countdown state (shared by all games). */
@@ -93,6 +101,10 @@ export interface ClientToServer {
   "game:action": (action: unknown, ack: Ack) => void;
   /** Non-move requests to the game, e.g. sit out / sit in / rebuy. */
   "game:command": (cmd: { type: string; [k: string]: unknown }, ack: Ack) => void;
+  /** Request a short-lived, audio-only LiveKit token for the caller's active seat. */
+  "voice:token": (p: { listenOnly?: boolean } | undefined, ack: Ack<VoiceTokenResult>) => void;
+  /** Host mutes a player's published microphone track. */
+  "voice:mute": (p: { playerId: string }, ack: Ack) => void;
 }
 
 export interface ServerToClient {

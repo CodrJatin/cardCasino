@@ -7,6 +7,7 @@ import { io, type Socket } from "socket.io-client";
 import { useSyncExternalStore } from "react";
 import type { ChatMessage, ClientToServer, GameId, JoinResult, RoomView, ServerToClient } from "../../../shared/protocol";
 import { session, type Prefs } from "./session";
+import { leaveVoice, syncVoicePlayers } from "./voice";
 
 export type AppSocket = Socket<ServerToClient, ClientToServer>;
 
@@ -114,8 +115,12 @@ socket.on("room:state", (room) => {
   // A different game means the old game view no longer fits the table that will render it.
   const switched = state.room && state.room.code === room.code && state.room.gameId !== room.gameId;
   const changedRoom = !!state.room && state.room.code !== room.code;
-  if (changedRoom) clearBubbles();
+  if (changedRoom) {
+    clearBubbles();
+    leaveVoice();
+  }
   set(switched ? { room, chat, game: null } : changedRoom ? { room, chat, chatBubbles: {} } : { room, chat });
+  syncVoicePlayers();
 });
 socket.on("game:state", (game) => {
   const now = (game as { serverNow?: number })?.serverNow;
@@ -172,6 +177,7 @@ export function peekTable(code: string) {
 /** Drop all table state locally (after leaving or being removed). */
 export function leaveLocal(notice: string | null = null) {
   clearBubbles();
+  leaveVoice();
   if (state.me) session.forgetSeat(state.me.code);
   set({ room: null, me: null, game: null, chat: [], chatBubbles: {}, unread: 0, notice });
 }
@@ -192,6 +198,7 @@ export const actions = {
   chat: (text: string) => request((ack) => socket.emit("chat:send", { text }, ack)),
   game: (action: unknown) => request((ack) => socket.emit("game:action", action, ack)),
   command: (cmd: { type: string; [k: string]: unknown }) => request((ack) => socket.emit("game:command", cmd, ack)),
+  voiceMute: (playerId: string) => request((ack) => socket.emit("voice:mute", { playerId }, ack)),
 };
 
 export function setPrefs(p: Partial<Prefs>) {

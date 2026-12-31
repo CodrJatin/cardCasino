@@ -39,6 +39,14 @@ npm run typecheck
 npm run build && npm start   # production build served on PORT (default 3011)
 ```
 
+To test voice chat locally with a `.env` file (the server does not auto-load `.env`):
+
+```bash
+npm run build && node --env-file=.env dist/server/index.js
+```
+
+Set `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` (optional: `VOICE_TOKEN_TTL_SECONDS`, default `300`, clamped to `60..900`). If any are missing or invalid, voice controls stay disabled and the rest of the app runs normally.
+
 ## Deploy to Render
 
 1. Push this folder to a GitHub/GitLab repo.

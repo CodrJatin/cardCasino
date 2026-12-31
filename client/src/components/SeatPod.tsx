@@ -3,6 +3,7 @@ import type { RoomPlayer } from "../../../shared/protocol";
 import { pct } from "../lib/geometry";
 import { useStore } from "../lib/store";
 import { Avatar } from "./Avatar";
+import { useIsSpeaking, VoiceAvatarBadge } from "./VoiceControls";
 
 const EMOJI_ONLY = /^[\p{Extended_Pictographic}\s\u200d\ufe0f]+$/u;
 
@@ -45,23 +46,25 @@ export interface SeatPodProps {
 /** A player's seat: avatar with turn ring, name, a sub line and an optional badge. Used by every game. */
 export function SeatPod({ player: p, isMe, pos, sub, badge, turn, deadline, turnSeconds = 0, skew = 0, timerKey, className = "", children }: SeatPodProps) {
   const hasChat = useStore((s) => !!s.chatBubbles[p.id]);
+  const speaking = useIsSpeaking(p.id, p.bot);
   let ringStyle: CSSProperties | undefined;
   if (turn && deadline) {
     const remaining = Math.max(0, (deadline - (Date.now() + skew)) / 1000);
     const total = Math.max(remaining, turnSeconds || remaining);
     ringStyle = { animation: `timer ${total}s linear forwards`, animationDelay: `-${total - remaining}s` };
   }
-  const cls = ["seat", pos.x < 50 && "left-side", turn && "turn", !p.connected && "away", hasChat && "has-chat", className].filter(Boolean).join(" ");
+  const cls = ["seat", pos.x < 50 && "left-side", turn && "turn", !p.connected && "away", hasChat && "has-chat", speaking && "is-speaking", className].filter(Boolean).join(" ");
   const status = !p.connected ? "Away" : null;
   return (
     <div className={cls} style={pct(pos)}>
       {children}
       <div className="pod">
-        <Avatar name={p.name} avatar={p.avatar}>
+        <Avatar name={p.name} avatar={p.avatar} className={speaking ? "is-speaking" : ""}>
           <svg className="ring" viewBox="0 0 44 44" aria-hidden="true">
             <circle key={timerKey} cx="22" cy="22" r="20" pathLength={100} style={ringStyle} />
           </svg>
           {p.bot && <span className="bot-tag" title="Computer player">BOT</span>}
+          <VoiceAvatarBadge playerId={p.id} isBot={p.bot} />
         </Avatar>
         <div className="info">
           <b>{isMe ? "You" : p.name}</b>

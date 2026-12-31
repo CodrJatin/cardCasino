@@ -5,7 +5,7 @@
  * untrusted payload. Methods throw RoomError / GameError / EngineError for
  * user-facing failures; the socket layer turns those into acks.
  */
-import { randomInt, randomUUID } from "node:crypto";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import {
   CODE_ALPHABET,
   CODE_LENGTH,
@@ -17,11 +17,13 @@ import {
   type RoomPlayer,
   type RoomView,
   type ServerToClient,
+  type VoiceTokenResult,
 } from "../shared/protocol";
 import { GameError, type BotDecision, type GameHost, type GameInstance, type GameModule } from "./games/types";
 import { EngineError } from "./games/holdem/engine";
 import { getModule } from "./games/registry";
 import { gameInfo } from "../shared/games";
+import { DISABLED_VOICE, type VoiceService } from "./voice";
 
 /** A user-facing error (message is shown to the player). */
 export class RoomError extends Error {}
@@ -69,6 +71,9 @@ export const DEFAULT_ROOM_TIMING: RoomTiming = {
 const CHAT_HISTORY = 60;
 const MAX_TABLE_NAME = 32;
 const AVATARS = 20;
+const VOICE_TOKEN_MIN_GAP_MS = 5_000;
+const VOICE_TOKEN_WINDOW_MS = 60_000;
+const VOICE_TOKEN_MAX_PER_WINDOW = 10;
 /** Ordinary first names for computer players (they also get a "Bot" badge in the UI). */
 const BOT_NAMES = ["Asha", "Rohan", "Maya", "Kabir", "Zoya", "Arjun", "Leah", "Dev", "Nina", "Omar", "Priya", "Sam", "Tara", "Vik", "Ines", "Jonah"];
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g;
@@ -115,6 +120,7 @@ interface Member {
   removalTimer: NodeJS.Timeout | null;
   chatTimes: number[];
   lastChat: { text: string; at: number; count: number } | null;
+  voiceTokenTimes: number[];
   /** Browser id sent on join (null for bots and old clients). */
   device: string | null;
   /** Computer player: always "connected", never has a socket. */
@@ -123,6 +129,8 @@ interface Member {
 
 export class Room {
   readonly members = new Map<string, Member>();
+  /** Random 128-bit LiveKit room name (never derived from the guessable 6-letter table code). */
+  readonly voiceRoomId = randomBytes(16).toString("base64url");
   hostId = "";
   status: RoomView["status"] = "lobby";
   chat: ChatMessage[] = [];
@@ -173,6 +181,7 @@ export class Room {
       players: this.roomPlayers(),
       status: this.status,
       chat: this.chat,
+      voiceEnabled: this.mgr.voice.enabled,
     };
   }
 
@@ -317,6 +326,7 @@ export class Room {
       removalTimer: null,
       chatTimes: [],
       lastChat: null,
+      voiceTokenTimes: [],
       device,
       bot,
     };
@@ -329,6 +339,16 @@ export class Room {
     this.broadcast();
     this.emitGameState();
     return m;
+  }
+
+  private revokeVoice(label: string, fn: () => Promise<void>): void {
+    try {
+      Promise.resolve(fn()).catch((err) => {
+        console.warn(`[room ${this.code}] voice ${label} failed`, err instanceof Error ? err.message : String(err));
+      });
+    } catch (err) {
+      console.warn(`[room ${this.code}] voice ${label} failed`, err instanceof Error ? err.message : String(err));
+    }
   }
 
   /** Remove a member now. `reason` only affects the chat line. */
@@ -348,6 +368,7 @@ export class Room {
     this.clearBot(id);
     this.botMem.delete(id);
     this.members.delete(id);
+    if (!m.bot) this.revokeVoice("kick", () => this.mgr.voice.kickParticipant(this.voiceRoomId, id));
 
     // Bots never keep a table alive on their own.
     if (![...this.members.values()].some((x) => !x.bot)) {
@@ -586,6 +607,7 @@ export class Room {
       if (m.removalTimer) clearTimeout(m.removalTimer);
       if (m.socketId) this.mgr.unbind(m.socketId);
     }
+    this.revokeVoice("close", () => this.mgr.voice.closeRoom(this.voiceRoomId));
   }
 }
 
@@ -602,7 +624,11 @@ export class RoomManager {
   private bindings = new Map<string, Binding>();
   readonly timing: RoomTiming;
 
-  constructor(readonly transport: Transport, timing: Partial<RoomTiming> = {}) {
+  constructor(
+    readonly transport: Transport,
+    timing: Partial<RoomTiming> = {},
+    readonly voice: VoiceService = DISABLED_VOICE,
+  ) {
     this.timing = { ...DEFAULT_ROOM_TIMING, ...timing };
   }
 
@@ -746,6 +772,41 @@ export class RoomManager {
   chat(socketId: string, payload: unknown): void {
     const { room, playerId } = this.seatOf(socketId);
     room.sendChat(playerId, asObj(payload));
+  }
+
+  async voiceToken(socketId: string, payload?: unknown): Promise<VoiceTokenResult> {
+    if (!this.voice.enabled) throw new RoomError("Voice chat isn't enabled on this server.");
+    const { room, playerId } = this.seatOf(socketId);
+    const m = room.member(playerId);
+    if (!m || m.bot) throw new RoomError("You're not at a table.");
+    const listenOnly = asObj(payload).listenOnly === true;
+    const now = Date.now();
+    m.voiceTokenTimes = m.voiceTokenTimes.filter((t) => now - t < VOICE_TOKEN_WINDOW_MS);
+    const lastAt = m.voiceTokenTimes[m.voiceTokenTimes.length - 1] ?? -Infinity;
+    if (now - lastAt < VOICE_TOKEN_MIN_GAP_MS || m.voiceTokenTimes.length >= VOICE_TOKEN_MAX_PER_WINDOW) {
+      throw new RoomError("Please wait a moment before rejoining voice.");
+    }
+    m.voiceTokenTimes.push(now);
+    return this.voice.issueToken({
+      voiceRoomId: room.voiceRoomId,
+      playerId,
+      name: m.name,
+      listenOnly,
+    });
+  }
+
+  async voiceMute(socketId: string, payload: unknown): Promise<void> {
+    if (!this.voice.enabled) throw new RoomError("Voice chat isn't enabled on this server.");
+    const { room, playerId } = this.seatOf(socketId);
+    room.requireHost(playerId);
+    const targetId = asObj(payload).playerId;
+    const target = typeof targetId === "string" ? room.member(targetId) : undefined;
+    if (!target || target.bot) throw new RoomError("That player isn't in voice.");
+    if (target.id === playerId) throw new RoomError("Use the mute button to mute yourself.");
+    const muted = await this.voice.muteParticipant(room.voiceRoomId, target.id);
+    if (!muted) throw new RoomError(`${target.name} isn't unmuted in voice.`);
+    const hostName = room.member(playerId)?.name ?? "Host";
+    room.system(`${hostName} muted ${target.name} in voice.`, true);
   }
 
   gameAction(socketId: string, action: unknown): void {
