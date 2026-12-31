@@ -1,7 +1,24 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { RoomPlayer } from "../../../shared/protocol";
 import { pct } from "../lib/geometry";
+import { useStore } from "../lib/store";
 import { Avatar } from "./Avatar";
+
+const EMOJI_ONLY = /^[\p{Extended_Pictographic}\s\u200d\ufe0f]+$/u;
+
+export function ChatBubble({ playerId, isMe, pos }: { playerId: string; isMe: boolean; pos: { x: number; y: number } }) {
+  const bubble = useStore((s) => s.chatBubbles[playerId]);
+  if (!bubble) return null;
+  const side = pos.y < 20 ? "side-below" : "side-above";
+  const align = pos.x < 28 ? "align-left" : pos.x > 72 ? "align-right" : "align-center";
+  const emoji = bubble.text.length <= 8 && EMOJI_ONLY.test(bubble.text.trim());
+  const cls = ["chat-bubble", side, align, isMe && "me", emoji && "emoji"].filter(Boolean).join(" ");
+  return (
+    <div key={bubble.id} className={cls} style={{ ["--ttl" as string]: `${bubble.ttl}ms` } as CSSProperties} aria-hidden="true">
+      <span className="chat-bubble-txt">{bubble.text}</span>
+    </div>
+  );
+}
 
 export interface SeatPodProps {
   player: RoomPlayer;
@@ -27,13 +44,14 @@ export interface SeatPodProps {
 
 /** A player's seat: avatar with turn ring, name, a sub line and an optional badge. Used by every game. */
 export function SeatPod({ player: p, isMe, pos, sub, badge, turn, deadline, turnSeconds = 0, skew = 0, timerKey, className = "", children }: SeatPodProps) {
+  const hasChat = useStore((s) => !!s.chatBubbles[p.id]);
   let ringStyle: CSSProperties | undefined;
   if (turn && deadline) {
     const remaining = Math.max(0, (deadline - (Date.now() + skew)) / 1000);
     const total = Math.max(remaining, turnSeconds || remaining);
     ringStyle = { animation: `timer ${total}s linear forwards`, animationDelay: `-${total - remaining}s` };
   }
-  const cls = ["seat", pos.x < 50 && "left-side", turn && "turn", !p.connected && "away", className].filter(Boolean).join(" ");
+  const cls = ["seat", pos.x < 50 && "left-side", turn && "turn", !p.connected && "away", hasChat && "has-chat", className].filter(Boolean).join(" ");
   const status = !p.connected ? "Away" : null;
   return (
     <div className={cls} style={pct(pos)}>
@@ -55,6 +73,7 @@ export function SeatPod({ player: p, isMe, pos, sub, badge, turn, deadline, turn
           <span className="badge status">{status}</span>
         ) : null}
       </div>
+      <ChatBubble playerId={p.id} isMe={isMe} pos={pos} />
     </div>
   );
 }

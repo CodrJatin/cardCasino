@@ -4,6 +4,7 @@
  * Subclasses supply the rules; this class owns timers, connections and the host's deal command.
  */
 import type { RoomPlayer } from "../../shared/protocol";
+import { AutoDeal } from "./autoDeal";
 import { GameError, type GameHost, type GameInstance } from "./types";
 
 export const turnTiming = {
@@ -15,6 +16,7 @@ export const turnTiming = {
 
 export interface TurnSettings {
   turnSeconds: number;
+  autoDealSeconds: number;
 }
 
 export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
@@ -24,6 +26,7 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
   protected turnDeadline: number | null = null;
   private turnTimer: NodeJS.Timeout | null = null;
   private dealTimer: NodeJS.Timeout | null = null;
+  private readonly autoDeal = new AutoDeal(() => this.guard(() => this.onAutoDeal()));
   private disposed = false;
 
   constructor(protected host: GameHost, protected settings: S, private minPlayers: number) {
@@ -67,6 +70,7 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
       gameNo: this.gameNo,
       turnDeadline: this.turnDeadline,
       serverNow: Date.now(),
+      autoDeal: this.autoDeal.view(),
       canDeal: this.phase === "over" && this.seated().length >= this.minPlayers,
       ...this.gameView(playerId),
     };
@@ -81,17 +85,42 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
   }
 
   handleCommand(playerId: string, cmd: { type: string; [k: string]: unknown }): void {
-    if (cmd?.type !== "deal") throw new GameError("Unknown command.");
-    const hostId = this.host.hostId();
-    const hostHere = this.host.players().some((p) => p.id === hostId && p.connected);
-    if (playerId !== hostId && hostHere) throw new GameError("Only the host can deal a new game.");
-    if (this.phase !== "over") throw new GameError("A game is already in progress.");
-    if (this.seated().length < this.minPlayers) throw new GameError(`You need at least ${this.minPlayers} players.`);
-    this.newGame();
+    switch (cmd?.type) {
+      case "deal": {
+        const hostId = this.host.hostId();
+        const hostHere = this.host.players().some((p) => p.id === hostId && p.connected);
+        if (playerId !== hostId && hostHere) throw new GameError("Only the host can deal a new game.");
+        if (this.phase !== "over") throw new GameError("A game is already in progress.");
+        if (this.seated().length < this.minPlayers) throw new GameError(`You need at least ${this.minPlayers} players.`);
+        this.autoDeal.clear();
+        this.newGame();
+        return;
+      }
+      case "pause": {
+        if (this.phase !== "over") return;
+        if (!this.autoDeal.pause(playerId)) return;
+        this.host.emitState();
+        return;
+      }
+      case "resume": {
+        if (this.phase !== "over") return;
+        if (this.seated().length < this.minPlayers) {
+          this.autoDeal.clear();
+          this.host.emitState();
+          return;
+        }
+        if (!this.autoDeal.resume()) return;
+        this.host.emitState();
+        return;
+      }
+      default:
+        throw new GameError("Unknown command.");
+    }
   }
 
   playerJoined(p: RoomPlayer): void {
     this.connected.set(p.id, p.connected);
+    this.maybeArmAutoDeal();
     this.host.emitState();
   }
 
@@ -100,6 +129,8 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
     if (this.phase !== "over" && this.inGame().includes(playerId)) {
       this.removeFromGame(playerId);
       this.afterChange();
+    } else if (this.phase === "over" && this.seated().length < this.minPlayers) {
+      this.autoDeal.clear();
     }
     this.host.emitState();
   }
@@ -115,6 +146,8 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
 
   updateSettings(settings: unknown): void {
     this.settings = settings as S;
+    if (this.settings.autoDealSeconds <= 0) this.autoDeal.clear();
+    else this.maybeArmAutoDeal();
     this.host.emitState();
   }
 
@@ -127,6 +160,7 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
     this.clearTurn();
     if (this.dealTimer) clearTimeout(this.dealTimer);
     this.dealTimer = null;
+    this.autoDeal.clear();
   }
 
   /* ----- flow ----- */
@@ -139,6 +173,7 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
   private newGame(): void {
     const players = this.seated();
     if (players.length < this.minPlayers) return;
+    this.autoDeal.clear();
     this.gameNo += 1;
     this.startGame(players, this.gameNo);
     this.phase = "dealing";
@@ -160,12 +195,30 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
       if (this.phase !== "over") {
         this.phase = "over";
         this.onOver();
+        this.maybeArmAutoDeal();
       }
       this.clearTurn();
     } else if (this.phase === "playing") {
       this.startTurnClock();
     }
     this.host.emitState();
+  }
+
+  private maybeArmAutoDeal(): void {
+    if (this.phase !== "over" || this.autoDeal.view()) return;
+    if (this.settings.autoDealSeconds > 0 && this.seated().length >= this.minPlayers) {
+      this.autoDeal.start(this.settings.autoDealSeconds);
+    }
+  }
+
+  private onAutoDeal(): void {
+    if (this.disposed || this.phase !== "over") return;
+    if (this.seated().length < this.minPlayers) {
+      this.autoDeal.clear();
+      this.host.emitState();
+      return;
+    }
+    this.newGame();
   }
 
   private startTurnClock(): void {

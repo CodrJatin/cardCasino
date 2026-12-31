@@ -7,13 +7,16 @@
  * - Players who run out of cards are safe. The last player left holding the joker loses.
  */
 import type { AnyCard, Card } from "../cards";
+import type { AutoDealView } from "../protocol";
 
 export interface JokerSettings {
   turnSeconds: number;
+  /** Seconds before auto-dealing the next game (5/10/15); 0 = manual. */
+  autoDealSeconds: number;
   maxPlayers: number;
 }
 
-export const DEFAULT_JOKER_SETTINGS: JokerSettings = { turnSeconds: 20, maxPlayers: 8 };
+export const DEFAULT_JOKER_SETTINGS: JokerSettings = { turnSeconds: 20, autoDealSeconds: 10, maxPlayers: 15 };
 
 export type JokerAction =
   /** Take the card at `index` (0-based, left to right as the target holds them) from the target. */
@@ -58,6 +61,7 @@ export interface JokerView {
   /** Pairs thrown away so far this game (face up), newest last. */
   discards: [Card, Card][];
   loserId: string | null;
+  autoDeal: AutoDealView | null;
   canDeal: boolean;
   log: JokerLog[];
   you: { id: string; hand: AnyCard[]; canDraw: boolean } | null;

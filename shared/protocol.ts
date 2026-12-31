@@ -47,6 +47,17 @@ export interface RoomView {
   chat: ChatMessage[];
 }
 
+/** Between-round auto-deal countdown state (shared by all games). */
+export interface AutoDealView {
+  /** Epoch ms when the next hand/round auto-deals; null when paused or manual. */
+  at: number | null;
+  paused: boolean;
+  /** Player who paused the countdown, or null when running. */
+  pausedBy: string | null;
+  /** Remaining milliseconds captured when paused. */
+  remainingMs: number | null;
+}
+
 export type Ack<T = {}> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void;
 
 export interface JoinResult {

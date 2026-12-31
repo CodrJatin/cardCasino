@@ -20,10 +20,9 @@ const TIMES = [
   { v: 0, label: "No limit" },
 ];
 
-/** Joker table settings. `minSeats` stops the host shrinking the table below its current players. */
-export function JokerSettingsForm({ value, onChange, minSeats = 2 }: { value: JokerSettings; onChange: (s: JokerSettings) => void; minSeats?: number }) {
+/** Joker table settings. */
+export function JokerSettingsForm({ value, onChange }: { value: JokerSettings; onChange: (s: JokerSettings) => void; minSeats?: number }) {
   const set = (p: Partial<JokerSettings>) => onChange({ ...value, ...p });
-  const seatPct = ((value.maxPlayers - 2) / 8) * 100;
   // Keep a non-standard saved value selectable rather than showing nothing picked.
   const times = TIMES.some((t) => t.v === value.turnSeconds) ? TIMES : [...TIMES, { v: value.turnSeconds, label: `${value.turnSeconds}s` }];
   return (
@@ -33,19 +32,8 @@ export function JokerSettingsForm({ value, onChange, minSeats = 2 }: { value: Jo
         <Seg label="Time to pick" value={value.turnSeconds} onChange={(v) => set({ turnSeconds: v })} options={times} />
       </div>
       <div className="field">
-        <div className="lbl"><b>Seats</b><small>Maximum players</small></div>
-        <div className="range">
-          <input
-            type="range"
-            min={2}
-            max={10}
-            value={value.maxPlayers}
-            style={{ ["--p" as string]: seatPct + "%" }}
-            onChange={(e) => set({ maxPlayers: Math.max(minSeats, Number(e.target.value)) })}
-            aria-label="Maximum players"
-          />
-          <output>{value.maxPlayers}</output>
-        </div>
+        <div className="lbl"><b>Next game</b><small>Auto-deals after a game unless someone pauses</small></div>
+        <Seg label="Next game" value={value.autoDealSeconds} onChange={(v) => set({ autoDealSeconds: v })} options={[{ v: 5, label: "5s" }, { v: 10, label: "10s" }, { v: 15, label: "15s" }, { v: 0, label: "Manual" }]} />
       </div>
     </>
   );
@@ -54,7 +42,7 @@ export function JokerSettingsForm({ value, onChange, minSeats = 2 }: { value: Jo
 export function jokerSummary(s: JokerSettings): [string, string][] {
   return [
     ["Game", "Joker · Old Maid"],
-    ["Seats", String(s.maxPlayers)],
     ["Time to pick", s.turnSeconds ? `${s.turnSeconds} seconds` : "No limit"],
+    ["Next game", s.autoDealSeconds ? `Auto (${s.autoDealSeconds}s)` : "Manual"],
   ];
 }

@@ -21,10 +21,9 @@ const BLINDS: { sb: number; bb: number; sub: string }[] = [
   { sb: 25, bb: 50, sub: "Fast" },
 ];
 
-/** Hold'em table settings. `minSeats` stops the host shrinking the table below its current players. */
-export function HoldemSettingsForm({ value, onChange, minSeats = 2 }: { value: HoldemSettings; onChange: (s: HoldemSettings) => void; minSeats?: number }) {
+/** Hold'em table settings. */
+export function HoldemSettingsForm({ value, onChange }: { value: HoldemSettings; onChange: (s: HoldemSettings) => void; minSeats?: number }) {
   const set = (p: Partial<HoldemSettings>) => onChange({ ...value, ...p });
-  const seatPct = ((value.maxPlayers - 2) / 8) * 100;
   return (
     <>
       <div className="field">
@@ -45,19 +44,8 @@ export function HoldemSettingsForm({ value, onChange, minSeats = 2 }: { value: H
         <Seg label="Time to act" value={value.turnSeconds} onChange={(v) => set({ turnSeconds: v })} options={[{ v: 15, label: "15s" }, { v: 30, label: "30s" }, { v: 60, label: "60s" }, { v: 0, label: "No limit" }]} />
       </div>
       <div className="field">
-        <div className="lbl"><b>Seats</b><small>Maximum players</small></div>
-        <div className="range">
-          <input
-            type="range"
-            min={2}
-            max={10}
-            value={value.maxPlayers}
-            style={{ ["--p" as string]: seatPct + "%" }}
-            onChange={(e) => set({ maxPlayers: Math.max(minSeats, Number(e.target.value)) })}
-            aria-label="Maximum players"
-          />
-          <output>{value.maxPlayers}</output>
-        </div>
+        <div className="lbl"><b>Next hand</b><small>Auto-deals after a hand unless someone pauses</small></div>
+        <Seg label="Next hand" value={value.autoDealSeconds} onChange={(v) => set({ autoDealSeconds: v })} options={[{ v: 5, label: "5s" }, { v: 10, label: "10s" }, { v: 15, label: "15s" }, { v: 0, label: "Manual" }]} />
       </div>
       <div className="toggle-row">
         <div>
@@ -83,6 +71,7 @@ export function holdemSummary(s: HoldemSettings): [string, string][] {
     ["Starting chips", fmt(s.startingStack)],
     ["Blinds", `${s.smallBlind} / ${s.bigBlind}`],
     ["Time to act", s.turnSeconds ? `${s.turnSeconds} seconds` : "No limit"],
+    ["Next hand", s.autoDealSeconds ? `Auto (${s.autoDealSeconds}s)` : "Manual"],
     ["Rebuys", s.allowRebuy ? "Allowed" : "Off"],
     ["Hand names", s.beginnerHelp ? "Shown" : "Hidden"],
   ];

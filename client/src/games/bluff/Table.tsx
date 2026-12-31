@@ -597,7 +597,7 @@ export function BluffTable({ room }: { room: RoomView }) {
             );
           })}
         </ol>
-        <NextRound room={room} canDeal={view.canDeal} label="Deal a new game" blocked="Need at least 2 players" />
+        <NextRound room={room} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal a new game" blocked="Need at least 2 players" />
       </div>
     );
   } else if (you) {

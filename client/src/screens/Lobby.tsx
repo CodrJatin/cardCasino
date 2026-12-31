@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { GAMES, gameInfo } from "../../../shared/games";
 import type { GameId, RoomView } from "../../../shared/protocol";
 import { Avatar } from "../components/Avatar";
@@ -6,12 +6,12 @@ import { MiniCard } from "../components/Card";
 import { Feed } from "../components/Feed";
 import { PlayersPanel } from "../components/PlayersPanel";
 import { Brand, Icon } from "../components/Icons";
-import { SettingsModal } from "../components/SettingsModal";
+import { ChatBubble } from "../components/SeatPod";
 import { CLIENT_GAMES } from "../games/registry";
 import { compactSeats, pct, seatPoint } from "../lib/geometry";
 import { inviteUrl, navigate } from "../lib/router";
 import { actions, leaveTable, useStore } from "../lib/store";
-import { askConfirm, copyText, openModal, shareInvite, toast, useUI } from "../lib/ui";
+import { askConfirm, copyText, openModal, shareInvite, toast } from "../lib/ui";
 import { usePortrait } from "../lib/hooks";
 
 export function Lobby({ room }: { room: RoomView }) {
@@ -23,7 +23,6 @@ export function Lobby({ room }: { room: RoomView }) {
   const [starting, setStarting] = useState(false);
   const [tab, setTab] = useState<"players" | "chat">("players");
   const unread = useStore((s) => s.unread);
-  const settingsOpen = useUI((s) => s.modal === "settings");
   const portrait = usePortrait();
   const url = inviteUrl(room.code);
   const enough = room.players.length >= info.minPlayers;
@@ -68,21 +67,7 @@ export function Lobby({ room }: { room: RoomView }) {
         <button className="btn ghost sm" onClick={leave}><Icon name="leave" />Leave</button>
       </header>
       <div className="lobby">
-        <div className="panel">
-          <h3>Invite friends</h3>
-          <div className="invite-code" aria-label={`Table code ${room.code}`}>
-            {room.code.split("").map((c, i) => <span key={i}>{c}</span>)}
-          </div>
-          <p className="host-note" style={{ margin: 0 }}>Friends can type this code on the home page, or open the link.</p>
-          <div className="invite-link">
-            <Icon name="link" size={14} />
-            <span>{url.replace(/^https?:\/\//, "")}</span>
-            <button className="btn sm" onClick={() => copyText(url, "Invite link copied")}>Copy</button>
-          </div>
-          <div className="share-row">
-            <button className="btn sm" onClick={() => shareInvite(url, room.tableName)}><Icon name="share" />Share</button>
-            <button className="btn sm" onClick={() => copyText(room.code, "Code copied")}><Icon name="copy" />Copy code</button>
-          </div>
+        <div className="panel lobby-left">
           <div className="lobby-games" role={isHost ? "radiogroup" : undefined} aria-label="Game">
             <span className="lobby-label">{isHost ? "Pick the game" : "Game"}</span>
             {GAMES.filter((g) => g.available && (isHost || g.id === room.gameId)).map((g) => (
@@ -106,16 +91,14 @@ export function Lobby({ room }: { room: RoomView }) {
               </button>
             ))}
           </div>
-          <div className="rule-summary">
-            {game.summary(room.settings).map(([k, v]) => (
-              <div key={k}><span>{k}</span>{v}</div>
-            ))}
-          </div>
-          <div className="grow" />
-          {isHost && (
-            <button className="btn sm ghost" style={{ alignSelf: "flex-start", marginTop: 16 }} onClick={() => openModal("settings")}>
-              <Icon name="gear" />Edit settings
-            </button>
+          {isHost ? (
+            <InlineSettings key={room.gameId} room={room} />
+          ) : (
+            <div className="rule-summary">
+              {game.summary(room.settings).map(([k, v]) => (
+                <div key={k}><span>{k}</span>{v}</div>
+              ))}
+            </div>
           )}
         </div>
 
@@ -127,10 +110,14 @@ export function Lobby({ room }: { room: RoomView }) {
               {info.name} · {room.players.length} of {room.maxPlayers} seats taken
               {!enough && <> · need {info.minPlayers - room.players.length} more to start</>}
             </p>
-            <p className="stage-blurb">{info.blurb}</p>
           </div>
           <div className="table-wrap">
-            <div className="felt"><div className="felt-mark">cardCasino</div></div>
+            <div className="felt">
+              <div className="felt-center">
+                <div className="felt-mark">cardCasino</div>
+                <p className="stage-blurb">{info.blurb}</p>
+              </div>
+            </div>
             {seats.map(({ key, p, pos }) =>
               p ? (
                 <div key={p.id} className={"seat" + (p.connected ? "" : " away")} style={pct(pos)}>
@@ -141,6 +128,7 @@ export function Lobby({ room }: { room: RoomView }) {
                       <span>{p.isHost ? "Host" : p.bot ? "Bot" : p.connected ? "Ready" : "Away"}</span>
                     </div>
                   </div>
+                  <ChatBubble playerId={p.id} isMe={p.id === meId} pos={pos} />
                 </div>
               ) : (
                 <button
@@ -178,31 +166,119 @@ export function Lobby({ room }: { room: RoomView }) {
             </button>
           </div>
           {tab === "players" ? (
-            <PlayersPanel
-              room={room}
-              meta={(p) => (p.id === meId ? "You" : p.bot ? "Computer player" : p.isHost ? "Host" : p.connected ? "Ready" : "Away")}
-              footer={
-                <>
-                  {isHost && game.bots && (
-                    <button className="btn sm ghost add-bot" onClick={addBot} disabled={full}>
-                      <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
-                    </button>
-                  )}
-                  <div className="grow" />
-                  <p className="host-note">
-                    {isHost
-                      ? "You're the host. Start once at least two players are seated. Bots play like casual players and only see their own cards."
-                      : "Anyone who joins after the game starts is dealt in from the next round."}
-                  </p>
-                </>
-              }
-            />
+            <div className="lobby-players-tab">
+              <div className="lobby-invite">
+                <div className="lobby-invite-top">
+                  <span className="lobby-label">Invite friends</span>
+                  <button
+                    type="button"
+                    className="code-pill"
+                    onClick={() => copyText(room.code, "Code copied")}
+                    title="Copy table code"
+                    aria-label={`Copy table code ${room.code}`}
+                  >
+                    <b>{room.code}</b>
+                    <Icon name="copy" size={12} />
+                  </button>
+                </div>
+                <div className="lobby-invite-actions">
+                  <button type="button" className="btn sm" onClick={() => copyText(url, "Invite link copied")}>
+                    <Icon name="link" size={13} /> Copy link
+                  </button>
+                  <button type="button" className="btn sm" onClick={() => shareInvite(url, room.tableName)}>
+                    <Icon name="share" size={13} /> Share
+                  </button>
+                </div>
+              </div>
+              <PlayersPanel
+                room={room}
+                meta={(p) => (p.id === meId ? "You" : p.bot ? "Computer player" : p.isHost ? "Host" : p.connected ? "Ready" : "Away")}
+                footer={
+                  <>
+                    {isHost && game.bots && (
+                      <button className="btn sm ghost add-bot" onClick={addBot} disabled={full}>
+                        <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
+                      </button>
+                    )}
+                    <div className="grow" />
+                    <p className="host-note">
+                      {isHost
+                        ? "You're the host. Start once at least two players are seated. Bots play like casual players and only see their own cards."
+                        : "Anyone who joins after the game starts is dealt in from the next round."}
+                    </p>
+                  </>
+                }
+              />
+            </div>
           ) : (
             <Feed room={room} items={[]} />
           )}
         </div>
       </div>
-      {settingsOpen && <SettingsModal room={room} />}
     </section>
+  );
+}
+
+function InlineSettings({ room }: { room: RoomView }) {
+  const game = CLIENT_GAMES[room.gameId]!;
+  const [settings, setSettings] = useState<unknown>(room.settings);
+  const [tableName, setTableName] = useState(room.tableName);
+  const [busy, setBusy] = useState(false);
+
+  const dirty = tableName.trim() !== room.tableName || JSON.stringify(settings) !== JSON.stringify(room.settings);
+
+  useEffect(() => {
+    if (!dirty) {
+      setSettings(room.settings);
+      setTableName(room.tableName);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.settings, room.tableName]);
+
+  const save = async () => {
+    if (!dirty || busy) return;
+    setBusy(true);
+    try {
+      await actions.settings(settings, tableName.trim() || undefined);
+      toast("Settings saved");
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const reset = () => {
+    setSettings(room.settings);
+    setTableName(room.tableName);
+  };
+
+  return (
+    <form
+      className="lobby-settings"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save();
+      }}
+    >
+      <div className="lobby-settings-head">
+        <span className="lobby-label">Table settings</span>
+        {dirty && <span className="unsaved-tag">Unsaved</span>}
+      </div>
+      <label className="field">
+        <div className="lbl"><b>Table name</b></div>
+        <input className="text-input" value={tableName} maxLength={32} onChange={(e) => setTableName(e.target.value)} />
+      </label>
+      <game.SettingsForm value={settings} onChange={setSettings} minSeats={Math.max(2, room.players.length)} />
+      <div className="lobby-settings-actions">
+        {dirty && (
+          <button type="button" className="btn sm ghost" onClick={reset} disabled={busy}>
+            Reset
+          </button>
+        )}
+        <button type="submit" className="btn sm gold" disabled={!dirty || busy}>
+          {busy ? "Saving…" : dirty ? "Save settings" : "Saved"}
+        </button>
+      </div>
+    </form>
   );
 }

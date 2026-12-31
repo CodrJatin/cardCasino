@@ -1,23 +1,50 @@
 import { useEffect, useState } from "react";
-import type { RoomView } from "../../../shared/protocol";
+import type { AutoDealView, RoomView } from "../../../shared/protocol";
+import { useTicker } from "../lib/hooks";
 import { actions, useStore } from "../lib/store";
 import { toast } from "../lib/ui";
 
+const MIN_RESUME_SECS = 5;
+
 /**
- * Between hands/games: the host (or anyone, if the host is away) confirms the next deal.
- * Everyone else sees who they're waiting for. Enter deals for the host.
+ * Between hands/games:
+ * - In auto mode, shows the live countdown with Pause/Resume for every player.
+ * - Resuming waits the remaining time or at least 5 seconds.
+ * - The host (or anyone, if the host is away) always has Deal now / Deal next hand.
  */
-export function NextRound({ room, canDeal, label = "Deal next hand", blocked }: { room: RoomView; canDeal: boolean; label?: string; blocked?: string }) {
+export function NextRound({
+  room,
+  canDeal,
+  autoDeal,
+  label = "Deal next hand",
+  blocked,
+}: {
+  room: RoomView;
+  canDeal: boolean;
+  autoDeal?: AutoDealView | null;
+  label?: string;
+  blocked?: string;
+}) {
   const meId = useStore((s) => s.me?.playerId);
+  const skew = useStore((s) => s.skew);
   const [busy, setBusy] = useState(false);
   const host = room.players.find((p) => p.id === room.hostId);
   const iDeal = room.hostId === meId || !host?.connected;
 
-  const deal = async () => {
-    if (busy || !canDeal) return;
+  const running = !!autoDeal && !autoDeal.paused && autoDeal.at !== null;
+  const paused = !!autoDeal?.paused;
+  useTicker(running, 250);
+
+  const secsLeft = running && autoDeal?.at ? Math.max(0, Math.ceil((autoDeal.at - (Date.now() + skew)) / 1000)) : 0;
+  const resumeSecs = paused ? Math.max(MIN_RESUME_SECS, Math.ceil((autoDeal?.remainingMs ?? 0) / 1000)) : 0;
+  const pausedName = autoDeal?.pausedBy === meId ? "you" : room.players.find((p) => p.id === autoDeal?.pausedBy)?.name ?? "someone";
+  const roundWord = room.gameId === "holdem" ? "hand" : "game";
+
+  const sendCmd = async (type: "deal" | "pause" | "resume") => {
+    if (busy || (type === "deal" && !canDeal)) return;
     setBusy(true);
     try {
-      await actions.command({ type: "deal" });
+      await actions.command({ type });
     } catch (e) {
       toast((e as Error).message);
     }
@@ -30,12 +57,48 @@ export function NextRound({ room, canDeal, label = "Deal next hand", blocked }: 
       const t = e.target as HTMLElement;
       if (e.key === "Enter" && !t.closest("input, textarea, button, [role=dialog], [role=alertdialog]")) {
         e.preventDefault(); // Enter deals here, so it doesn't also jump to the chat box
-        deal();
+        sendCmd("deal");
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  if (running || paused) {
+    return (
+      <div className={"next-round auto" + (paused ? " is-paused" : "")} role="status" aria-live="polite">
+        <div className="nr-status">
+          <span className={"nr-dot" + (paused ? " paused" : "")} />
+          {paused ? (
+            <span className="nr-txt">
+              Paused by <b>{pausedName}</b>
+              <small>Resumes at {resumeSecs}s</small>
+            </span>
+          ) : (
+            <span className="nr-txt">
+              Next {roundWord} in <b>{secsLeft}s</b>
+            </span>
+          )}
+        </div>
+        <div className="nr-actions">
+          <button
+            type="button"
+            className={"btn sm " + (paused ? "nr-resume" : "ghost")}
+            onClick={() => sendCmd(paused ? "resume" : "pause")}
+            disabled={busy}
+          >
+            {paused ? "Resume" : "Pause"}
+          </button>
+          {iDeal && (
+            <button type="button" className="btn sm gold" onClick={() => sendCmd("deal")} disabled={!canDeal || busy}>
+              {busy ? "Dealing…" : "Deal now"}
+              <kbd>Enter</kbd>
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (!iDeal) {
     return (
@@ -47,7 +110,7 @@ export function NextRound({ room, canDeal, label = "Deal next hand", blocked }: 
   }
   return (
     <div className="next-round">
-      <button className="btn gold" onClick={deal} disabled={!canDeal || busy}>
+      <button className="btn gold" onClick={() => sendCmd("deal")} disabled={!canDeal || busy}>
         {busy ? "Dealing…" : label}
         <kbd>Enter</kbd>
       </button>

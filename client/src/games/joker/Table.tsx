@@ -571,7 +571,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
       </div>
       <div className="jk-dock-body">
         {view.phase === "over" ? (
-          <NextRound room={room} canDeal={view.canDeal} label="Deal a new game" />
+          <NextRound room={room} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal a new game" />
         ) : view.you && items.length > 0 ? (
           <MyHand
             items={items}

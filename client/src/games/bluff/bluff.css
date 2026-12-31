@@ -137,6 +137,11 @@
 .bf-bubble.latest .bf-bub-r { color: var(--gold-hi); }
 @keyframes bfBubblePop { from { opacity: 0; scale: 0.65; } }
 
+/* Keep chat bubbles clear of opponent card fans and Bluff claim bubbles. */
+.bluff-table .seat:has(.bf-fan) .chat-bubble.side-above { bottom: calc(100% + 28px); }
+.bluff-table .seat:has(.bf-bubble.side-above) .chat-bubble.side-above { bottom: calc(100% + 50px); }
+.bluff-table .seat:has(.bf-bubble.side-below) .chat-bubble.side-below { top: calc(100% + 46px); }
+
 /* ---------- motion: plays flying to the pile, deals flying out ---------- */
 .bf-flight {
   position: absolute; z-index: 8; left: var(--fx); top: var(--fy); translate: -50% -50%;
@@ -292,7 +297,7 @@
 
 /* hand */
 .bf-hand { position: relative; width: 100%; }
-.bf-hand.scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent; padding-bottom: 4px; box-sizing: content-box; }
+.bf-hand.scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; box-sizing: content-box; }
 .bf-hand-inner { position: relative; margin: 0 auto; }
 .bf-slot { position: absolute; transition: left 0.35s var(--ease-out), top 0.35s var(--ease-out); }
 .bf-slot .card { box-shadow: -4px 10px 18px -10px rgba(0,0,0,0.85), -1px 0 2px rgba(0,0,0,0.22); }
@@ -388,6 +393,9 @@
   .bf-bubble.side-left { right: calc(100% + 6px); }
   .bf-bubble.side-above { bottom: calc(100% + 9px); }
   .bf-bubble.side-below { top: calc(100% + 6px); }
+  .bluff-table .seat:has(.bf-fan) .chat-bubble.side-above { bottom: calc(100% + 22px); }
+  .bluff-table .seat:has(.bf-bubble.side-above) .chat-bubble.side-above { bottom: calc(100% + 44px); }
+  .bluff-table .seat:has(.bf-bubble.side-below) .chat-bubble.side-below { top: calc(100% + 40px); }
 }
 
 /* phones on their side: table on the left, hand + moves on the right */

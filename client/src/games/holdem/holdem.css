@@ -1,9 +1,48 @@
 /* Hold'em-specific layout on top of the shared shell. */
-.holdem-table .between { display: grid; justify-items: center; gap: 12px; width: min(470px, 42vw); }
-.holdem-table .between .result { display: grid; width: 100%; grid-template-columns: 1fr; gap: 2px; text-align: center; padding: 16px 18px; }
-.holdem-table .between .result h3 { margin: 2px 0; }
-.holdem-table .between .result p { margin: 0; }
+.holdem-table .between { display: grid; justify-items: center; gap: 8px; width: min(440px, 42vw); }
 .holdem-table .self-status { display: flex; align-items: center; gap: 12px; color: var(--text-2); font-size: 13px; }
+
+/* Grand top-felt crest shown in the empty pot zone when a hand ends (keeps the dock compact). */
+.holdem-table .table-wrap .board { transition: translate 0.4s var(--ease-out); }
+.holdem-table .table-wrap.has-result .board { translate: -50% -26%; }
+.holdem-table .table-wrap.has-result .felt-mark { opacity: 0; transition: opacity 0.25s; }
+.holdem-table .table-wrap.has-result .pot { opacity: 0; pointer-events: none; }
+
+.holdem-table .result-crest {
+  position: absolute; left: 50%; top: 20%; translate: -50% 0; z-index: 8;
+  display: grid; justify-items: center; gap: 3px; text-align: center;
+  min-width: 280px; max-width: 72%; padding: 10px 28px 11px; border-radius: 18px;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(224, 176, 98, 0.16), rgba(7, 22, 20, 0.9) 68%);
+  border: 1px solid rgba(224, 176, 98, 0.4);
+  box-shadow: 0 0 0 4px rgba(224, 176, 98, 0.06), 0 18px 40px -14px rgba(0, 0, 0, 0.85), 0 0 38px -12px rgba(224, 176, 98, 0.28);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  pointer-events: none;
+  animation: bannerIn 0.55s var(--ease-spring) both;
+}
+.holdem-table .result-crest.is-me {
+  background: radial-gradient(120% 140% at 50% 0%, rgba(224, 176, 98, 0.24), rgba(7, 22, 20, 0.9) 68%);
+  border-color: rgba(224, 176, 98, 0.58);
+  box-shadow: 0 0 0 4px rgba(224, 176, 98, 0.09), 0 18px 40px -14px rgba(0, 0, 0, 0.85), 0 0 48px -10px var(--gold-glow);
+}
+.holdem-table .crest-eyebrow {
+  display: flex; align-items: center; gap: 10px;
+  font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase;
+  color: var(--gold-hi); font-weight: 700; white-space: nowrap;
+}
+.holdem-table .crest-eyebrow i { width: 24px; height: 1px; background: linear-gradient(90deg, transparent, rgba(224, 176, 98, 0.7)); }
+.holdem-table .crest-eyebrow i:last-child { background: linear-gradient(90deg, rgba(224, 176, 98, 0.7), transparent); }
+.holdem-table .crest-main {
+  margin: 0; font-family: var(--f-display); font-style: italic; font-weight: 500;
+  font-size: clamp(22px, 2.4vw, 32px); line-height: 1.06; color: var(--gold-hi);
+  text-shadow: 0 0 26px rgba(224, 176, 98, 0.42), 0 2px 10px rgba(0, 0, 0, 0.8);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.holdem-table .crest-meta {
+  margin: 0; font-size: 12.5px; color: var(--text-2);
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px;
+}
+.holdem-table .crest-meta b { color: var(--gold-hi); font-weight: 800; font-size: 13.5px; }
+.holdem-table .crest-meta .sep { opacity: 0.45; }
 .holdem-table .status-card { flex-wrap: wrap; }
 .holdem-table .status-card .next-round { width: 100%; }
 .holdem-table .coach { min-width: 0; }
@@ -26,14 +65,23 @@
 }
 @media (max-width: 860px) and (orientation: portrait) {
   .holdem-table .between { width: 100%; }
+  .holdem-table .result-crest { top: 27%; min-width: 0; width: 78%; max-width: 300px; padding: 8px 16px 9px; border-radius: 15px; }
+  .holdem-table .crest-eyebrow { font-size: 9px; letter-spacing: 0.22em; gap: 7px; }
+  .holdem-table .crest-eyebrow i { width: 16px; }
+  .holdem-table .crest-main { font-size: 20px; }
+  .holdem-table .crest-meta { font-size: 11.5px; gap: 4px; }
+  .holdem-table .crest-meta b { font-size: 12.5px; }
+  .holdem-table .table-wrap.has-result .board { translate: -50% -18%; }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   .holdem-table .between { display: flex; align-items: center; width: 100%; gap: 10px; }
-  .holdem-table .between .result { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 10px; text-align: left; padding: 8px 14px; }
-  .holdem-table .between .result h3 { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .holdem-table .between .result p { white-space: nowrap; }
   .holdem-table .between .next-round small { display: none; }
-  .holdem-table .self-status { font-size: 12px; }
+  .holdem-table .self-status { font-size: 12px; white-space: nowrap; }
+  .holdem-table .result-crest { top: 18%; min-width: 220px; padding: 6px 18px 7px; border-radius: 14px; gap: 1px; }
+  .holdem-table .crest-eyebrow { font-size: 8.5px; }
+  .holdem-table .crest-main { font-size: 18px; }
+  .holdem-table .crest-meta { font-size: 11px; }
+  .holdem-table .table-wrap.has-result .board { translate: -50% -16%; }
 }
 
 /* show your cards after the hand */
@@ -45,3 +93,62 @@
 .coach .show-btn:hover:not(:disabled) { background: rgba(224,176,98,0.2); border-color: var(--gold); }
 .coach .show-btn:disabled { border-color: var(--line-2); background: transparent; color: var(--muted); cursor: default; }
 .seat.folded-shown .pod { opacity: 0.7; }
+
+/* Clear hole cards, showdown reveals, and top D/SB/BB tags when chat bubbles pop up. */
+.holdem-table .seat:has(.hole) .chat-bubble.side-above { bottom: calc(100% + 22px); }
+.holdem-table .seat:has(.hole.shown) .chat-bubble.side-above { bottom: calc(100% + 62px); }
+.holdem-table .seat .chat-bubble.side-below { top: calc(100% + 26px); }
+
+/* ---------- pre-move toggles while waiting for your turn ---------- */
+.holdem-table .actions.premove-mode .waiting-msg {
+  display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0 4px;
+}
+.holdem-table .premove-hint {
+  font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 700; color: var(--faint);
+}
+.holdem-table .premove-hint.is-armed { color: var(--gold-hi); }
+
+.premove-row {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%;
+}
+.premove-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.act.premove {
+  display: grid; place-items: center;
+  padding: 0 10px; font-size: 13.5px; font-weight: 650;
+  background: var(--ink-2); border: 1.5px solid var(--line-2); color: var(--text-2);
+  transition: background 0.18s, border-color 0.18s, color 0.18s, transform 0.12s var(--ease-out), box-shadow 0.2s;
+}
+.act.premove:hover { background: var(--ink-3); color: var(--text); }
+.act.premove .pm-txt { display: grid; justify-items: center; line-height: 1.1; min-width: 0; text-align: center; }
+.act.premove .pm-txt span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.act.premove .pm-txt small { font-size: 9.5px; font-weight: 600; color: var(--muted); margin-top: 2px; opacity: 0.85; }
+
+.act.premove.tone-fold.is-on {
+  background: rgba(217, 101, 91, 0.14); border-color: #d9655b; color: #f4cbc6;
+  box-shadow: 0 0 0 1px rgba(217, 101, 91, 0.25), 0 8px 20px -10px rgba(217, 101, 91, 0.55);
+}
+
+.act.premove.tone-call.is-on {
+  background: rgba(135, 169, 214, 0.14); border-color: #7ca7dc; color: #dceaff;
+  box-shadow: 0 0 0 1px rgba(135, 169, 214, 0.25), 0 8px 20px -10px rgba(135, 169, 214, 0.55);
+}
+
+.act.premove.tone-any.is-on {
+  background: rgba(224, 176, 98, 0.16); border-color: var(--gold); color: var(--gold-hi);
+  box-shadow: 0 0 0 1px rgba(224, 176, 98, 0.28), 0 8px 20px -10px var(--gold-glow);
+}
+
+@media (max-width: 860px) and (orientation: portrait) {
+  .premove-row { gap: 7px; }
+  .act.premove { height: 50px; padding: 0 7px; font-size: 12.5px; }
+}
+@media (max-width: 420px) and (orientation: portrait) {
+  .premove-row { gap: 5px; }
+  .act.premove { padding: 0 5px; font-size: 11.5px; }
+  .act.premove .pm-txt small { font-size: 8.5px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .act.premove { height: 42px; font-size: 12px; padding: 0 8px; }
+  .act.premove .pm-txt small { display: none; }
+}

@@ -69,7 +69,7 @@ export interface HandState {
 }
 
 export interface StartHandOptions {
-  /** 2..10 players with stack > 0, any seat numbers 0..9. */
+  /** 2..15 players with stack > 0, any seat numbers 0..14. */
   players: EnginePlayer[];
   /** Button seat of the previous hand, or null for the first hand (then the button goes to the lowest seat). */
   prevButtonSeat: number | null;
@@ -270,7 +270,7 @@ function showdown(s: HandState, finalAggressorSeat: number | null): void {
 /* ------------------------------------------------------------------ API */
 
 export function startHand(o: StartHandOptions): HandState {
-  if (o.players.length < 2 || o.players.length > 10) throw new EngineError("a hand needs 2..10 players");
+  if (o.players.length < 2 || o.players.length > 15) throw new EngineError("a hand needs 2..15 players");
   if (o.players.some((p) => !(p.stack > 0))) throw new EngineError("every player needs chips");
   if (new Set(o.players.map((p) => p.seat)).size !== o.players.length) throw new EngineError("duplicate seats");
   const sorted = [...o.players].sort((a, b) => a.seat - b.seat);

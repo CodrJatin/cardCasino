@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { RANKS, type Card, type Rank } from "../../../shared/cards";
 import { DEFAULT_BLUFF_SETTINGS, type BluffAction, type BluffSettings } from "../../../shared/bluff/types";
 import { GameError, type GameHost, type GameModule } from "../types";
+import { sanitizeAutoDealSeconds } from "../autoDeal";
 import { TurnGame, clampInt } from "../turnGame";
 import * as engine from "./engine";
 import { bluffBot } from "./bot";
@@ -14,7 +15,8 @@ export function sanitizeBluffSettings(input: unknown): BluffSettings {
   const d = DEFAULT_BLUFF_SETTINGS;
   const decks = clampInt(o.decks, 0, 2, d.decks) as 0 | 1 | 2;
   const t = clampInt(o.turnSeconds, 0, 120, d.turnSeconds);
-  return { decks, turnSeconds: t <= 0 ? 0 : Math.max(10, t), maxPlayers: clampInt(o.maxPlayers, 2, 10, d.maxPlayers) };
+  const autoDealSeconds = sanitizeAutoDealSeconds(o.autoDealSeconds, d.autoDealSeconds);
+  return { decks, turnSeconds: t <= 0 ? 0 : Math.max(10, t), autoDealSeconds, maxPlayers: 15 };
 }
 
 function parseAction(raw: unknown): BluffAction {
@@ -78,7 +80,7 @@ class BluffGame extends TurnGame<BluffSettings> {
 export const bluffModule: GameModule<BluffSettings> = {
   id: "bluff",
   minPlayers: 2,
-  maxPlayers: 10,
+  maxPlayers: 15,
   defaultSettings: DEFAULT_BLUFF_SETTINGS,
   sanitizeSettings: sanitizeBluffSettings,
   seatsFor: (s) => s.maxPlayers,

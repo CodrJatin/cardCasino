@@ -1,4 +1,5 @@
 import type { Card } from "../cards";
+import type { AutoDealView } from "../protocol";
 
 /* =====================================================================
    Texas Hold'em contract (server <-> client).
@@ -12,6 +13,8 @@ export interface HoldemSettings {
   bigBlind: number;
   /** Seconds to act; 0 = no limit (disconnected players still time out after 20s). */
   turnSeconds: number;
+  /** Seconds before auto-dealing the next hand (5/10/15); 0 = manual. */
+  autoDealSeconds: number;
   maxPlayers: number;
   /** Default for the beginner helpers; each player can toggle locally. */
   beginnerHelp: boolean;
@@ -24,7 +27,8 @@ export const DEFAULT_HOLDEM_SETTINGS: HoldemSettings = {
   smallBlind: 10,
   bigBlind: 20,
   turnSeconds: 30,
-  maxPlayers: 10,
+  autoDealSeconds: 10,
+  maxPlayers: 15,
   beginnerHelp: true,
   allowRebuy: true,
 };
@@ -38,7 +42,14 @@ export interface HoldemAction {
 }
 
 /** Commands outside the betting flow. */
-export type HoldemCommand = { type: "sit-out" } | { type: "sit-in" } | { type: "rebuy" } | { type: "show" } | { type: "deal" };
+export type HoldemCommand =
+  | { type: "sit-out" }
+  | { type: "sit-in" }
+  | { type: "rebuy" }
+  | { type: "show" }
+  | { type: "deal" }
+  | { type: "pause" }
+  | { type: "resume" };
 
 export type Street = "preflop" | "flop" | "turn" | "river" | "showdown" | "complete";
 
@@ -153,6 +164,8 @@ export interface HoldemView {
   serverNow: number;
   /** Epoch ms when the next hand starts (phase "between"). */
   nextHandAt: number | null;
+  /** Between-hand auto-deal countdown and pause state. */
+  autoDeal: AutoDealView | null;
   /** True when the host could deal a new hand right now (between hands, 2+ players with chips). */
   canDeal: boolean;
   /** Current hand, or the last finished hand while phase is "between". */

@@ -193,7 +193,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
   const [dealVec, setDealVec] = useState({ x: 0, y: -260 });
   const dealOrder = useMemo(() => {
     if (!hand) return new Map<string, number>();
-    const ps = [...hand.players].sort((a, b) => ((a.seat - hand.buttonSeat + 9) % 10) - ((b.seat - hand.buttonSeat + 9) % 10));
+    const ps = [...hand.players].sort((a, b) => ((a.seat - hand.buttonSeat + 14) % 15) - ((b.seat - hand.buttonSeat + 14) % 15));
     return new Map(ps.map((p, i) => [p.id, i]));
   }, [hand?.handNo, hand?.buttonSeat]);
   const nDealt = hand?.players.length ?? 0;
@@ -229,14 +229,15 @@ export function HoldemTable({ room }: { room: RoomView }) {
   const iShowed = !!result?.shown[meId];
   const canShow = handOver && !!myHP && !!myCards && !iShowed;
 
+  const showCrest = view.phase !== "hand" && !!result && !!hand;
+
   /* ---------- centre of the dock ---------- */
   let center: JSX.Element;
   if (view.phase !== "hand" && (result || view.phase === "between")) {
     center = (
       <div className="between">
-        {result && hand && <ResultCard hand={hand} meId={meId} nameOf={nameOf} />}
         <SelfStatus view={view} meId={meId} />
-        <NextRound room={room} canDeal={view.canDeal} label="Deal next hand" blocked="You need at least two players with chips." />
+        <NextRound room={room} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal next hand" blocked="You need at least two players with chips." />
       </div>
     );
   } else if (inHand && handLive) {
@@ -251,7 +252,10 @@ export function HoldemTable({ room }: { room: RoomView }) {
         deadline={myTurn ? deadline : null}
         skew={skew}
         turnKey={`${hand!.handNo}-${hand!.street}-${hand!.log.length}-${myTurn}`}
+        handKey={`${hand!.handNo}-${hand!.street}`}
         myStack={myHP?.stack ?? 0}
+        myBet={myHP?.bet ?? 0}
+        myAllIn={!!myHP?.allIn}
       />
     );
   } else {
@@ -259,8 +263,10 @@ export function HoldemTable({ room }: { room: RoomView }) {
   }
 
   const stage = (
-    <div className="table-wrap" ref={tableRef}>
+    <div className={"table-wrap" + (showCrest ? " has-result" : "")} ref={tableRef}>
       <div className="felt"><div className="felt-mark">cardCasino</div></div>
+
+      {showCrest && <ResultCard hand={hand!} meId={meId} nameOf={nameOf} />}
 
       <div className={"pot" + (potNow ? "" : " empty")} key={`pot-${hand?.potTotal}`}>
         <span className="stack"><i className="chip" style={{ top: 4 }} /><i className="chip k" style={{ top: 0 }} /></span>
@@ -539,20 +545,31 @@ function ResultCard({ hand, meId, nameOf }: { hand: HandView; meId: string; name
   const top = [...totals.entries()].sort((a, b) => b[1] - a[1]);
   const lead = r.winners.find((w) => w.id === top[0][0]);
   const split = totals.size > 1;
+  const note = r.uncontested ? "everyone else folded" : lead?.handName ?? "";
   return (
-    <div className="result" aria-live="polite">
-      <span className="eyebrow">{iWon ? (split ? "Split pot" : "You win") : "Hand over"}</span>
-      <h3>{iWon && !split ? "Nicely played." : split ? top.map(([id]) => nameOf(id)).join(" & ") + " split it" : `${nameOf(top[0][0])} takes it`}</h3>
-      <p>
+    <div className={"result-crest" + (iWon ? " is-me" : "")} aria-live="polite">
+      <div className="crest-eyebrow">
+        <i aria-hidden="true" />
+        <span>{iWon ? (split ? "Split pot" : "You win") : "Hand over"}</span>
+        <i aria-hidden="true" />
+      </div>
+      <h3 className="crest-main">
+        {iWon && !split ? "Nicely played." : split ? top.map(([id]) => nameOf(id)).join(" & ") + " split it" : `${nameOf(top[0][0])} takes it`}
+      </h3>
+      <p className="crest-meta">
         {top.map(([id, amt], i) => (
           <span key={id}>
-            {i > 0 && " · "}
+            {i > 0 && <span className="sep"> · </span>}
             {split && <>{nameOf(id)} </>}
             <b>+{fmt(amt)}</b>
           </span>
         ))}
-        {" · "}
-        {r.uncontested ? "everyone else folded" : lead?.handName ?? ""}
+        {note && (
+          <>
+            <span className="sep">·</span>
+            <span>{note}</span>
+          </>
+        )}
       </p>
     </div>
   );

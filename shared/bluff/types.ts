@@ -11,16 +11,19 @@
  * - Empty your hand (and survive the next player's chance to call bluff) to win.
  */
 import type { Card, Rank } from "../cards";
+import type { AutoDealView } from "../protocol";
 
 export interface BluffSettings {
   /** 1 or 2 decks (2 recommended above 6 players). 0 = automatic. */
   decks: 0 | 1 | 2;
   /** Seconds per turn, 0 = no limit (disconnected players still time out). */
   turnSeconds: number;
+  /** Seconds before auto-dealing the next game (5/10/15); 0 = manual. */
+  autoDealSeconds: number;
   maxPlayers: number;
 }
 
-export const DEFAULT_BLUFF_SETTINGS: BluffSettings = { decks: 0, turnSeconds: 30, maxPlayers: 8 };
+export const DEFAULT_BLUFF_SETTINGS: BluffSettings = { decks: 0, turnSeconds: 30, autoDealSeconds: 10, maxPlayers: 15 };
 
 /** Most cards one play may put down. */
 export const BLUFF_MAX_PLAY = 4;
@@ -77,6 +80,8 @@ export interface BluffView {
   /** Players who passed since the last play this round. */
   passed: string[];
   winnerId: string | null;
+  /** Between-game auto-deal countdown and pause state. */
+  autoDeal: AutoDealView | null;
   /** True when the host could start a new game now. */
   canDeal: boolean;
   log: BluffLog[];

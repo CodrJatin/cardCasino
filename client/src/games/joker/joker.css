@@ -56,7 +56,11 @@
 .jk-seat.is-loser .pod .info span { color: var(--danger); }
 .jk-seat.is-loser .pod { border-color: rgba(217,101,91,0.55); box-shadow: 0 0 0 4px rgba(217,101,91,0.1), 0 10px 30px -8px rgba(217,101,91,0.35); }
 .jk-seat.is-waiting { opacity: 0.55; }
+.jk-seat.is-waiting.has-chat { opacity: 1; }
+.jk-seat.is-waiting.has-chat .pod, .jk-seat.is-waiting.has-chat .jk-backs { opacity: 0.55; }
 .jk-seat.is-waiting .pod .info span { color: var(--muted); font-weight: 600; }
+.jk-seat:has(.jk-backs:not(.empty)):not(.fan-below) .chat-bubble.side-above { bottom: calc(100% + 28px); }
+.jk-seat.fan-below:has(.jk-backs:not(.empty)) .chat-bubble.side-below { top: calc(100% + 28px); }
 .badge.jk-place { background: #1d3a2d; color: #a6e4c2; border-color: rgba(127,200,160,0.3); }
 .badge.jk-lost { background: var(--card-red); color: #fff; border-color: transparent; }
 

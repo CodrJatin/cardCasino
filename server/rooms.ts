@@ -49,8 +49,10 @@ export interface RoomTiming {
   chatMaxPerWindow: number;
   /** Shortest gap between two messages from one player. */
   chatMinGapMs: number;
-  /** The same text again within this time is refused. */
+  /** The same text past `chatMaxRepeats` times within this time is refused. */
   chatRepeatMs: number;
+  /** How many times a player may send the same message in a row within `chatRepeatMs`. */
+  chatMaxRepeats: number;
 }
 
 export const DEFAULT_ROOM_TIMING: RoomTiming = {
@@ -61,6 +63,7 @@ export const DEFAULT_ROOM_TIMING: RoomTiming = {
   chatMaxPerWindow: 5,
   chatMinGapMs: 700,
   chatRepeatMs: 10_000,
+  chatMaxRepeats: 3,
 };
 
 const CHAT_HISTORY = 60;
@@ -111,7 +114,7 @@ interface Member {
   disconnectedAt: number | null;
   removalTimer: NodeJS.Timeout | null;
   chatTimes: number[];
-  lastChat: { text: string; at: number } | null;
+  lastChat: { text: string; at: number; count: number } | null;
   /** Browser id sent on join (null for bots and old clients). */
   device: string | null;
   /** Computer player: always "connected", never has a socket. */
@@ -555,13 +558,14 @@ export class Room {
     const text = cleanText(p.text, MAX_CHAT);
     if (!text) return;
     const now = Date.now();
-    const { chatWindowMs, chatMaxPerWindow, chatMinGapMs, chatRepeatMs } = this.mgr.timing;
+    const { chatWindowMs, chatMaxPerWindow, chatMinGapMs, chatRepeatMs, chatMaxRepeats } = this.mgr.timing;
     m.chatTimes = m.chatTimes.filter((t) => now - t < chatWindowMs);
     const lastAt = m.chatTimes[m.chatTimes.length - 1] ?? -Infinity;
     if (m.chatTimes.length >= chatMaxPerWindow || now - lastAt < chatMinGapMs) throw new RoomError("Slow down a little.");
-    if (m.lastChat && m.lastChat.text.toLowerCase() === text.toLowerCase() && now - m.lastChat.at < chatRepeatMs) throw new RoomError("You just said that.");
+    const sameRecent = !!m.lastChat && m.lastChat.text.toLowerCase() === text.toLowerCase() && now - m.lastChat.at < chatRepeatMs;
+    if (sameRecent && m.lastChat!.count >= chatMaxRepeats) throw new RoomError("You just said that.");
     m.chatTimes.push(now);
-    m.lastChat = { text, at: now };
+    m.lastChat = { text, at: now, count: sameRecent ? m.lastChat!.count + 1 : 1 };
     this.pushChat({ kind: "chat", playerId: m.id, name: m.name, text });
   }
 

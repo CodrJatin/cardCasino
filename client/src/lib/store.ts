@@ -10,6 +10,13 @@ import { session, type Prefs } from "./session";
 
 export type AppSocket = Socket<ServerToClient, ClientToServer>;
 
+export interface TableBubble {
+  id: number;
+  text: string;
+  /** Visible lifetime in milliseconds before fading out. */
+  ttl: number;
+}
+
 export interface AppState {
   connected: boolean;
   /** True once the first connection attempt has resolved either way. */
@@ -18,6 +25,8 @@ export interface AppState {
   me: { code: string; playerId: string } | null;
   game: unknown | null;
   chat: ChatMessage[];
+  /** Active chat bubbles shown briefly on each player's seat on the table. */
+  chatBubbles: Record<string, TableBubble>;
   /** Chat messages that arrived while the chat tab was closed. */
   unread: number;
   prefs: Prefs;
@@ -34,11 +43,36 @@ let state: AppState = {
   me: null,
   game: null,
   chat: [],
+  chatBubbles: {},
   unread: 0,
   prefs: session.prefs(),
   notice: null,
   skew: 0,
 };
+
+const bubbleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearBubbles() {
+  for (const t of bubbleTimers.values()) clearTimeout(t);
+  bubbleTimers.clear();
+}
+
+function showChatBubble(msg: ChatMessage) {
+  if (msg.kind !== "chat" || !msg.playerId) return;
+  const playerId = msg.playerId;
+  const prev = bubbleTimers.get(playerId);
+  if (prev) clearTimeout(prev);
+  const ttl = Math.min(7000, Math.max(4200, 3200 + msg.text.length * 45));
+  set({ chatBubbles: { ...state.chatBubbles, [playerId]: { id: msg.id, text: msg.text, ttl } } });
+  const timer = setTimeout(() => {
+    bubbleTimers.delete(playerId);
+    if (state.chatBubbles[playerId]?.id !== msg.id) return;
+    const next = { ...state.chatBubbles };
+    delete next[playerId];
+    set({ chatBubbles: next });
+  }, ttl);
+  bubbleTimers.set(playerId, timer);
+}
 
 const listeners = new Set<() => void>();
 function set(patch: Partial<AppState>) {
@@ -79,7 +113,9 @@ socket.on("room:state", (room) => {
   const chat = [...byId.values()].sort((a, b) => a.id - b.id).slice(-80);
   // A different game means the old game view no longer fits the table that will render it.
   const switched = state.room && state.room.code === room.code && state.room.gameId !== room.gameId;
-  set(switched ? { room, chat, game: null } : { room, chat });
+  const changedRoom = !!state.room && state.room.code !== room.code;
+  if (changedRoom) clearBubbles();
+  set(switched ? { room, chat, game: null } : changedRoom ? { room, chat, chatBubbles: {} } : { room, chat });
 });
 socket.on("game:state", (game) => {
   const now = (game as { serverNow?: number })?.serverNow;
@@ -88,6 +124,7 @@ socket.on("game:state", (game) => {
 socket.on("chat:message", (msg) => {
   if (state.chat.some((m) => m.id === msg.id)) return;
   set({ chat: [...state.chat, msg].slice(-80), unread: msg.kind !== "chat" || msg.playerId === state.me?.playerId ? state.unread : state.unread + 1 });
+  showChatBubble(msg);
 });
 socket.on("room:kicked", ({ reason }) => leaveLocal(reason || "You were removed from the table."));
 
@@ -134,8 +171,9 @@ export function peekTable(code: string) {
 
 /** Drop all table state locally (after leaving or being removed). */
 export function leaveLocal(notice: string | null = null) {
+  clearBubbles();
   if (state.me) session.forgetSeat(state.me.code);
-  set({ room: null, me: null, game: null, chat: [], unread: 0, notice });
+  set({ room: null, me: null, game: null, chat: [], chatBubbles: {}, unread: 0, notice });
 }
 
 export function leaveTable() {

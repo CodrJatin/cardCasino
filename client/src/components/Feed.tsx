@@ -15,7 +15,8 @@ export interface FeedItem {
   node: ReactNode;
 }
 
-const QUICK = ["Nice!", "GG", "Good luck", "😂", "🔥", "😬"];
+const QUICK_TEXT = ["Nice!", "GG", "Good luck", "Well played", "Oops", "One more!"];
+const QUICK_EMOJI = ["😂", "🔥", "😬", "👏", "😮", "😎", "🎉", "😭", "🙏", "👀", "💀", "❤️"];
 
 /** Pause after sending, so quick reacts can't be hammered. */
 const SEND_GAP_MS = 900;
@@ -140,8 +141,13 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
         })}
         </div>
       </div>
-      <div className="reacts">
-        {QUICK.map((q) => (
+      <div className="reacts reacts-emoji" aria-label="Emoji reactions">
+        {QUICK_EMOJI.map((q) => (
+          <button key={q} type="button" className="emoji-btn" disabled={cooling} onClick={() => send(q, false)} aria-label={q}>{q}</button>
+        ))}
+      </div>
+      <div className="reacts reacts-text" aria-label="Quick messages">
+        {QUICK_TEXT.map((q) => (
           <button key={q} type="button" disabled={cooling} onClick={() => send(q, false)}>{q}</button>
         ))}
       </div>

@@ -13,10 +13,9 @@ function Seg<T extends string | number>({ value, options, onChange, label }: { v
   );
 }
 
-/** Bluff table settings. `minSeats` stops the host shrinking the table below its current players. */
-export function BluffSettingsForm({ value, onChange, minSeats = 2 }: { value: BluffSettings; onChange: (s: BluffSettings) => void; minSeats?: number }) {
+/** Bluff table settings. */
+export function BluffSettingsForm({ value, onChange }: { value: BluffSettings; onChange: (s: BluffSettings) => void; minSeats?: number }) {
   const set = (p: Partial<BluffSettings>) => onChange({ ...value, ...p });
-  const seatPct = ((value.maxPlayers - 2) / 8) * 100;
   return (
     <>
       <div className="field">
@@ -37,19 +36,8 @@ export function BluffSettingsForm({ value, onChange, minSeats = 2 }: { value: Bl
         <Seg label="Time to act" value={value.turnSeconds} onChange={(v) => set({ turnSeconds: v })} options={[{ v: 15, label: "15s" }, { v: 30, label: "30s" }, { v: 60, label: "60s" }, { v: 0, label: "No limit" }]} />
       </div>
       <div className="field">
-        <div className="lbl"><b>Seats</b><small>Maximum players</small></div>
-        <div className="range">
-          <input
-            type="range"
-            min={2}
-            max={10}
-            value={value.maxPlayers}
-            style={{ ["--p" as string]: seatPct + "%" }}
-            onChange={(e) => set({ maxPlayers: Math.max(minSeats, Number(e.target.value)) })}
-            aria-label="Maximum players"
-          />
-          <output>{value.maxPlayers}</output>
-        </div>
+        <div className="lbl"><b>Next game</b><small>Auto-deals after a game unless someone pauses</small></div>
+        <Seg label="Next game" value={value.autoDealSeconds} onChange={(v) => set({ autoDealSeconds: v })} options={[{ v: 5, label: "5s" }, { v: 10, label: "10s" }, { v: 15, label: "15s" }, { v: 0, label: "Manual" }]} />
       </div>
     </>
   );
@@ -60,6 +48,6 @@ export function bluffSummary(s: BluffSettings): [string, string][] {
     ["Game", "Bluff"],
     ["Decks", s.decks === 0 ? "Auto" : s.decks === 1 ? "1 deck" : "2 decks"],
     ["Time to act", s.turnSeconds ? `${s.turnSeconds} seconds` : "No limit"],
-    ["Seats", String(s.maxPlayers)],
+    ["Next game", s.autoDealSeconds ? `Auto (${s.autoDealSeconds}s)` : "Manual"],
   ];
 }

@@ -2,6 +2,7 @@
 import { randomInt } from "node:crypto";
 import { DEFAULT_JOKER_SETTINGS, type JokerAction, type JokerSettings } from "../../../shared/joker/types";
 import { GameError, type GameHost, type GameModule } from "../types";
+import { sanitizeAutoDealSeconds } from "../autoDeal";
 import { TurnGame, clampInt } from "../turnGame";
 import * as engine from "./engine";
 import { jokerBot } from "./bot";
@@ -12,7 +13,8 @@ export function sanitizeJokerSettings(input: unknown): JokerSettings {
   const o = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const d = DEFAULT_JOKER_SETTINGS;
   const t = clampInt(o.turnSeconds, 0, 120, d.turnSeconds);
-  return { turnSeconds: t <= 0 ? 0 : Math.max(5, t), maxPlayers: clampInt(o.maxPlayers, 2, 10, d.maxPlayers) };
+  const autoDealSeconds = sanitizeAutoDealSeconds(o.autoDealSeconds, d.autoDealSeconds);
+  return { turnSeconds: t <= 0 ? 0 : Math.max(5, t), autoDealSeconds, maxPlayers: 15 };
 }
 
 function parseAction(raw: unknown): JokerAction {
@@ -83,7 +85,7 @@ class JokerGame extends TurnGame<JokerSettings> {
 export const jokerModule: GameModule<JokerSettings> = {
   id: "joker",
   minPlayers: 2,
-  maxPlayers: 10,
+  maxPlayers: 15,
   defaultSettings: DEFAULT_JOKER_SETTINGS,
   sanitizeSettings: sanitizeJokerSettings,
   seatsFor: (s) => s.maxPlayers,

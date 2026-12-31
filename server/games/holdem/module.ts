@@ -14,6 +14,7 @@ import {
   type SeatStatus,
 } from "../../../shared/holdem/types";
 import { GameError, type GameHost, type GameInstance, type GameModule } from "../types";
+import { AutoDeal, sanitizeAutoDealSeconds } from "../autoDeal";
 import * as engine from "./engine";
 import { holdemBot } from "./bot";
 import type { HandState } from "./engine";
@@ -50,13 +51,15 @@ export function sanitizeHoldemSettings(input: unknown): HoldemSettings {
   const smallBlind = clamp(toInt(o.smallBlind, Math.floor(bigBlind / 2)), 1, bigBlind);
   const t = toInt(o.turnSeconds, d.turnSeconds);
   const turnSeconds = t <= 0 ? 0 : clamp(t, 10, 120);
-  const maxPlayers = clamp(toInt(o.maxPlayers, d.maxPlayers), 2, 10);
+  const autoDealSeconds = sanitizeAutoDealSeconds(o.autoDealSeconds, d.autoDealSeconds);
+  const maxPlayers = 15;
   const bool = (v: unknown, def: boolean) => (typeof v === "boolean" ? v : def);
   return {
     startingStack,
     smallBlind,
     bigBlind,
     turnSeconds,
+    autoDealSeconds,
     maxPlayers,
     beginnerHelp: bool(o.beginnerHelp, d.beginnerHelp),
     allowRebuy: bool(o.allowRebuy, d.allowRebuy),
@@ -85,6 +88,7 @@ class HoldemGame implements GameInstance {
   private turnTimer: NodeJS.Timeout | null = null;
   private stepTimer: NodeJS.Timeout | null = null;
   private nextHandTimer: NodeJS.Timeout | null = null;
+  private readonly autoDeal = new AutoDeal(() => this.guard(() => this.onAutoDeal()));
   private disposed = false;
 
   constructor(private host: GameHost, settings: HoldemSettings) {
@@ -115,7 +119,8 @@ class HoldemGame implements GameInstance {
       status,
       turnDeadline: this.turnDeadline,
       serverNow: Date.now(),
-      nextHandAt: this.nextHandAt,
+      nextHandAt: this.nextHandAt ?? this.autoDeal.view()?.at ?? null,
+      autoDeal: this.autoDeal.view(),
       canDeal: this.phase !== "hand" && !this.nextHandTimer && this.eligibleCount() >= 2,
       hand: this.hand ? engine.handView(this.hand, playerId) : null,
     };
@@ -141,6 +146,7 @@ class HoldemGame implements GameInstance {
         if (seat.status === "busted" || seat.status === "sitting-out") return;
         seat.status = "sitting-out";
         this.host.systemMessage(`${name} is sitting out.`);
+        if (this.phase === "between" && this.eligibleCount() < 2) this.autoDeal.clear();
         break;
       case "sit-in":
         if (seat.status === "busted") throw new GameError("You're out of chips.");
@@ -148,6 +154,7 @@ class HoldemGame implements GameInstance {
         seat.status = "waiting";
         seat.timeouts = 0;
         this.host.systemMessage(`${name} is back.`);
+        this.maybeArmAutoDeal();
         break;
       case "deal": {
         // The host confirms every new hand. If the host is away, anyone seated may deal.
@@ -157,8 +164,23 @@ class HoldemGame implements GameInstance {
         if (this.phase === "hand") throw new GameError("A hand is already being played.");
         if (this.nextHandTimer) return;
         if (this.eligibleCount() < 2) throw new GameError("You need at least two players with chips to deal.");
+        this.autoDeal.clear();
         this.startNextHand();
         return;
+      }
+      case "pause": {
+        if (this.phase !== "between" || this.nextHandTimer) return;
+        if (!this.autoDeal.pause(playerId)) return;
+        break;
+      }
+      case "resume": {
+        if (this.phase !== "between" || this.nextHandTimer) return;
+        if (this.eligibleCount() < 2) {
+          this.autoDeal.clear();
+          break;
+        }
+        if (!this.autoDeal.resume()) return;
+        break;
       }
       case "show":
         if (!this.hand || this.phase === "hand") throw new GameError("You can show your cards once the hand is over.");
@@ -171,6 +193,7 @@ class HoldemGame implements GameInstance {
         seat.status = "waiting";
         seat.timeouts = 0;
         this.host.systemMessage(`${name} rebought for ${seat.stack.toLocaleString("en-US")}.`);
+        this.maybeArmAutoDeal();
         break;
       default:
         throw new GameError("Unknown command.");
@@ -197,6 +220,8 @@ class HoldemGame implements GameInstance {
       engine.forceFold(hand, playerId);
       // Only re-run pacing if the fold changed whose turn it is / closed the round.
       if (wasActor || engine.needsAdvance(hand)) this.afterAction();
+    } else if (this.phase === "between" && this.eligibleCount() < 2) {
+      this.autoDeal.clear();
     }
     this.host.emitState();
   }
@@ -204,11 +229,13 @@ class HoldemGame implements GameInstance {
   playerConnection(playerId: string, connected: boolean): void {
     this.connected.set(playerId, connected);
     if (connected) {
-      // nothing to do: the host deals the next hand
+      this.maybeArmAutoDeal();
     } else if (this.hand && this.phase === "hand" && this.hand.toActId === playerId) {
       // A disconnected actor gets at most `disconnectedTurn` ms.
       const limit = Date.now() + timing.disconnectedTurn;
       if (this.turnDeadline === null || this.turnDeadline > limit) this.setTurnTimer(limit);
+    } else if (this.phase === "between" && this.eligibleCount() < 2) {
+      this.autoDeal.clear();
     }
     this.host.emitState();
   }
@@ -216,6 +243,8 @@ class HoldemGame implements GameInstance {
   updateSettings(settings: unknown): void {
     // Already sanitized by the room. Blinds and timer take effect from the next hand / turn.
     this.settings = settings as HoldemSettings;
+    if (this.settings.autoDealSeconds <= 0) this.autoDeal.clear();
+    else this.maybeArmAutoDeal();
     this.host.emitState();
   }
 
@@ -228,12 +257,14 @@ class HoldemGame implements GameInstance {
     this.clearTimer("turnTimer");
     this.clearTimer("stepTimer");
     this.clearTimer("nextHandTimer");
+    this.autoDeal.clear();
   }
 
   /* ---------------- hand lifecycle ---------------- */
 
   private startNextHand(): void {
     this.nextHandTimer = null;
+    this.autoDeal.clear();
     if (this.disposed) return;
     const seats = new Map(this.host.players().map((p) => [p.id, p.seat]));
     const eligible: engine.EnginePlayer[] = [];
@@ -326,9 +357,27 @@ class HoldemGame implements GameInstance {
         this.host.systemMessage(`${this.nameOf(p.id)} is out of chips.`);
       }
     }
-    // Wait for the host to deal the next hand.
+    // Between hands: auto-deal countdown (unless manual) with pause/resume for any player.
     this.phase = "between";
     this.nextHandAt = null;
+    this.maybeArmAutoDeal();
+  }
+
+  private maybeArmAutoDeal(): void {
+    if (this.phase !== "between" || this.nextHandTimer || this.autoDeal.view()) return;
+    if (this.settings.autoDealSeconds > 0 && this.eligibleCount() >= 2) {
+      this.autoDeal.start(this.settings.autoDealSeconds);
+    }
+  }
+
+  private onAutoDeal(): void {
+    if (this.disposed || this.phase !== "between") return;
+    if (this.eligibleCount() < 2) {
+      this.autoDeal.clear();
+      this.host.emitState();
+      return;
+    }
+    this.startNextHand();
   }
 
   /** Players who would be dealt in if a hand started now. */
@@ -429,7 +478,7 @@ function parseAction(raw: unknown): HoldemAction {
 export const holdemModule: GameModule<HoldemSettings> = {
   id: "holdem",
   minPlayers: 2,
-  maxPlayers: 10,
+  maxPlayers: 15,
   defaultSettings: DEFAULT_HOLDEM_SETTINGS,
   sanitizeSettings: sanitizeHoldemSettings,
   seatsFor: (s) => s.maxPlayers,

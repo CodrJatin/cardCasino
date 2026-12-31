@@ -116,10 +116,10 @@ describe("rooms", () => {
   });
 
   it("peeks at a room", async () => {
-    const { res } = await createRoom("Alice", { maxPlayers: 4 });
+    const { res } = await createRoom("Alice");
     const c = await connect();
     const peek = await call(c.s, "room:peek", { code: res.code });
-    expect(peek).toMatchObject({ ok: true, gameId: "holdem", players: 1, maxPlayers: 4, status: "lobby" });
+    expect(peek).toMatchObject({ ok: true, gameId: "holdem", players: 1, maxPlayers: 15, status: "lobby" });
     expect(peek.tableName).toBeTruthy();
   });
 
@@ -137,8 +137,10 @@ describe("rooms", () => {
   });
 
   it("refuses a full table", async () => {
-    const { res } = await createRoom("Alice", { maxPlayers: 2 });
-    expect((await joinRoom(res.code, "Bob")).res.ok).toBe(true);
+    const { res } = await createRoom("Alice");
+    for (let i = 2; i <= 15; i++) {
+      expect((await joinRoom(res.code, `P${i}`)).res.ok).toBe(true);
+    }
     expect((await joinRoom(res.code, "Carl")).res).toEqual({ ok: false, error: "This table is full." });
   });
 
@@ -179,12 +181,10 @@ describe("rooms", () => {
     const { c: host, res } = await createRoom("Alice");
     await joinRoom(res.code, "Bob");
     await joinRoom(res.code, "Cat");
-    const r1 = await call(host.s, "room:settings", { settings: { maxPlayers: 2 } });
-    expect(r1.ok).toBe(false);
-    const r2 = await call(host.s, "room:settings", { settings: { startingStack: 50, bigBlind: 1e9, turnSeconds: 5 }, tableName: " Friday  night " });
+    const r2 = await call(host.s, "room:settings", { settings: { startingStack: 50, bigBlind: 1e9, turnSeconds: 5, maxPlayers: 2 }, tableName: " Friday  night " });
     expect(r2.ok).toBe(true);
     await waitFor(() => host.room!.tableName === "Friday night");
-    expect(host.room!.settings).toMatchObject({ startingStack: 100, bigBlind: 10, smallBlind: 5, turnSeconds: 10, maxPlayers: 10 });
+    expect(host.room!.settings).toMatchObject({ startingStack: 100, bigBlind: 10, smallBlind: 5, turnSeconds: 10, maxPlayers: 15 });
   });
 
   it("transfers host when the host leaves", async () => {
@@ -209,17 +209,23 @@ describe("rooms", () => {
     expect(await call(host.s, "chat:send", { text: "again" })).toEqual({ ok: false, error: "Slow down a little." });
     host.s.emit("chat:send", { text: "no ack is fine too" });
     await new Promise((r) => setTimeout(r, 750));
-    // Same text again.
-    expect(await call(host.s, "chat:send", { text: "HELLO" })).toEqual({ ok: false, error: "You just said that." });
+    // Same text allowed up to 3 times; the 4th is refused.
+    expect((await call(host.s, "chat:send", { text: "HELLO" })).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 750));
+    expect((await call(host.s, "chat:send", { text: "hello" })).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 750));
+    expect(await call(host.s, "chat:send", { text: "hello" })).toEqual({ ok: false, error: "You just said that." });
     expect((await call(host.s, "chat:send", { text: "x".repeat(500) })).ok).toBe(true);
-    await waitFor(() => bob.chat.filter((m) => m.kind === "chat").length === 2);
+    await waitFor(() => bob.chat.filter((m) => m.kind === "chat").length === 4);
     const said = bob.chat.filter((m) => m.kind === "chat");
     expect(said[0].text).toBe("hello");
-    expect(said[1].text.length).toBe(200);
+    expect(said[1].text).toBe("HELLO");
+    expect(said[2].text).toBe("hello");
+    expect(said[3].text.length).toBe(200);
     // The room snapshot keeps chat too.
     const { c: late } = await joinRoom(res.code, "Late");
     await waitFor(() => late.room !== null);
-    expect(late.room!.chat.filter((m) => m.kind === "chat").length).toBe(2);
+    expect(late.room!.chat.filter((m) => m.kind === "chat").length).toBe(4);
   });
 
   it("lets the host kick a player", async () => {
