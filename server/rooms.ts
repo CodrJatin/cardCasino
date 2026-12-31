@@ -262,15 +262,15 @@ export class Room {
     for (const m of this.members.values()) if (m.socketId) this.mgr.transport.emit(m.socketId, "chat:message", full);
   }
 
-  system(text: string): void {
-    this.pushChat({ kind: "system", text });
+  system(text: string, showInChat = false): void {
+    this.pushChat({ kind: "system", text, ...(showInChat ? { showInChat: true } : {}) });
   }
 
   /** The GameHost handed to the running game. */
   readonly gameHost: GameHost = {
     players: () => this.roomPlayers(),
     emitState: () => this.emitGameState(),
-    systemMessage: (text) => this.system(text),
+    systemMessage: (text, showInChat) => this.system(text, showInChat),
     hostId: () => this.hostId,
   };
 
@@ -438,6 +438,8 @@ export class Room {
     const next = this.module.sanitizeSettings(p.settings);
     const seats = this.module.seatsFor(next);
     if (seats < this.members.size) throw new RoomError(`There are already ${this.members.size} players at the table.`);
+    const prevName = this.tableName;
+    const prevSettings = this.settings;
     if (p.tableName !== undefined) {
       const name = cleanText(p.tableName, MAX_TABLE_NAME);
       if (name) this.tableName = name;
@@ -445,6 +447,11 @@ export class Room {
     this.settings = next;
     this.compactSeats(seats);
     if (this.game) this.game.updateSettings(next);
+    const diff = describeSettingsDiff(this.gameId, prevName, prevSettings, this.tableName, next);
+    if (diff.length > 0) {
+      const who = this.members.get(byId)?.name ?? "Host";
+      this.system(`${who} updated settings: ${diff.join(" · ")}.`, true);
+    }
     this.broadcast();
   }
 
@@ -759,4 +766,38 @@ export class RoomManager {
   disposeAll(): void {
     for (const code of [...this.rooms.keys()]) this.deleteRoom(code);
   }
+}
+
+const fmtNum = (n: number) => n.toLocaleString("en-US");
+const fmtSec = (s: number) => (s > 0 ? `${s}s` : "No limit");
+const fmtAuto = (s: number) => (s > 0 ? `Auto (${s}s)` : "Manual");
+const fmtDecks = (d: number) => (d === 0 ? "Auto" : d === 1 ? "1 deck" : "2 decks");
+
+function describeSettingsDiff(
+  gameId: GameId,
+  prevName: string,
+  prevRaw: unknown,
+  nextName: string,
+  nextRaw: unknown,
+): string[] {
+  const changes: string[] = [];
+  if (prevName !== nextName) changes.push(`Table name → "${nextName}"`);
+  const p = (prevRaw ?? {}) as Record<string, number | boolean>;
+  const n = (nextRaw ?? {}) as Record<string, number | boolean>;
+  if (gameId === "holdem") {
+    if (p.startingStack !== n.startingStack) changes.push(`Starting chips ${fmtNum(p.startingStack as number)} → ${fmtNum(n.startingStack as number)}`);
+    if (p.smallBlind !== n.smallBlind || p.bigBlind !== n.bigBlind) changes.push(`Blinds ${p.smallBlind}/${p.bigBlind} → ${n.smallBlind}/${n.bigBlind}`);
+    if (p.turnSeconds !== n.turnSeconds) changes.push(`Time to act ${fmtSec(p.turnSeconds as number)} → ${fmtSec(n.turnSeconds as number)}`);
+    if (p.autoDealSeconds !== n.autoDealSeconds) changes.push(`Next hand ${fmtAuto(p.autoDealSeconds as number)} → ${fmtAuto(n.autoDealSeconds as number)}`);
+    if (p.allowRebuy !== n.allowRebuy) changes.push(`Rebuys ${n.allowRebuy ? "on" : "off"}`);
+    if (p.beginnerHelp !== n.beginnerHelp) changes.push(`Hand names ${n.beginnerHelp ? "shown" : "hidden"}`);
+  } else if (gameId === "bluff") {
+    if (p.decks !== n.decks) changes.push(`Decks ${fmtDecks(p.decks as number)} → ${fmtDecks(n.decks as number)}`);
+    if (p.turnSeconds !== n.turnSeconds) changes.push(`Time to act ${fmtSec(p.turnSeconds as number)} → ${fmtSec(n.turnSeconds as number)}`);
+    if (p.autoDealSeconds !== n.autoDealSeconds) changes.push(`Next game ${fmtAuto(p.autoDealSeconds as number)} → ${fmtAuto(n.autoDealSeconds as number)}`);
+  } else if (gameId === "joker") {
+    if (p.turnSeconds !== n.turnSeconds) changes.push(`Time to pick ${fmtSec(p.turnSeconds as number)} → ${fmtSec(n.turnSeconds as number)}`);
+    if (p.autoDealSeconds !== n.autoDealSeconds) changes.push(`Next game ${fmtAuto(p.autoDealSeconds as number)} → ${fmtAuto(n.autoDealSeconds as number)}`);
+  }
+  return changes;
 }

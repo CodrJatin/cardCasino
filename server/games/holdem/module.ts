@@ -34,6 +34,9 @@ export const timing = {
 const ACTION_TYPES: readonly HoldemActionType[] = ["fold", "check", "call", "bet", "raise"];
 /** Consecutive timeouts before a player is sat out. */
 const MAX_TIMEOUTS = 2;
+const MAX_STACK = 10_000_000;
+const MAX_ADJUST = 1_000_000;
+const fmt = (n: number) => n.toLocaleString("en-US");
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
 
@@ -192,9 +195,55 @@ class HoldemGame implements GameInstance {
         seat.stack = this.settings.startingStack;
         seat.status = "waiting";
         seat.timeouts = 0;
-        this.host.systemMessage(`${name} rebought for ${seat.stack.toLocaleString("en-US")}.`);
+        this.host.systemMessage(`${name} rebought for ${fmt(seat.stack)}.`);
         this.maybeArmAutoDeal();
         break;
+      case "adjust-chips": {
+        if (playerId !== this.host.hostId()) throw new GameError("Only the host can change chips.");
+        if (this.phase === "hand") throw new GameError("Finish this hand first. You can change chips between hands.");
+        const mode = cmd.mode;
+        if (mode !== "add" && mode !== "deduct" && mode !== "set") throw new GameError("Invalid chip change.");
+        const rawAmt = typeof cmd.amount === "number" ? Math.round(cmd.amount) : NaN;
+        const minAmt = mode === "set" ? 0 : 1;
+        if (!Number.isFinite(rawAmt) || rawAmt < minAmt || rawAmt > MAX_ADJUST) {
+          throw new GameError(mode === "set" ? `Enter an amount between 0 and ${fmt(MAX_ADJUST)}.` : `Enter an amount between 1 and ${fmt(MAX_ADJUST)}.`);
+        }
+        const target = cmd.target;
+        const seated = this.host.players();
+        const targets = target === "all" ? seated : seated.filter((p) => p.id === target);
+        if (!targets.length) throw new GameError("That player isn't at the table.");
+
+        for (const p of targets) {
+          const s = this.table.get(p.id);
+          if (!s) continue;
+          if (mode === "add") s.stack = Math.min(MAX_STACK, s.stack + rawAmt);
+          else if (mode === "deduct") s.stack = Math.max(0, s.stack - rawAmt);
+          else s.stack = Math.min(MAX_STACK, Math.max(0, rawAmt));
+
+          if (s.stack <= 0) {
+            s.stack = 0;
+            s.status = "busted";
+          } else if (s.status === "busted") {
+            s.status = "waiting";
+            s.timeouts = 0;
+          }
+        }
+
+        if (this.phase === "between") {
+          if (this.eligibleCount() < 2) this.autoDeal.clear();
+          else this.maybeArmAutoDeal();
+        }
+
+        const targetLabel = target === "all" ? "everyone" : targets[0].name;
+        const msg =
+          mode === "add"
+            ? `${name} gave ${fmt(rawAmt)} chips to ${targetLabel}.`
+            : mode === "deduct"
+              ? `${name} deducted ${fmt(rawAmt)} chips from ${targetLabel}.`
+              : `${name} set ${target === "all" ? "everyone's" : `${targetLabel}'s`} chips to ${fmt(rawAmt)}.`;
+        this.host.systemMessage(msg, true);
+        break;
+      }
       default:
         throw new GameError("Unknown command.");
     }

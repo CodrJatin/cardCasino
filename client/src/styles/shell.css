@@ -82,6 +82,8 @@
 .plist li:hover .p-actions, .p-actions:focus-within { opacity: 1; }
 .kick.ban:hover { color: #ff9b91; background: rgba(217,101,91,0.12); }
 .players-panel .add-bot { margin: 10px 8px 0; }
+.players-footer { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 8px 0; }
+.players-footer .add-bot { margin: 0; }
 @media (hover: none) { .p-actions { opacity: 1; } }
 .feed-toggle { position: relative; }
 .feed-toggle .count {

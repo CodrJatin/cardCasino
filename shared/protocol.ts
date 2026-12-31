@@ -32,6 +32,8 @@ export interface ChatMessage {
   playerId?: string;
   name?: string;
   text: string;
+  /** When true, a system notice is also shown inside the chat feed (not just as a toast). */
+  showInChat?: boolean;
 }
 
 export interface RoomView {

@@ -15,8 +15,9 @@ import { usePortrait } from "../../lib/hooks";
 import { inviteUrl } from "../../lib/router";
 import { sfx } from "../../lib/sound";
 import { actions, setPrefs, useStore } from "../../lib/store";
-import { copyText, openModal, toast } from "../../lib/ui";
+import { copyText, openModal, toast, useUI } from "../../lib/ui";
 import { ActionBar } from "./ActionBar";
+import { ChipsModal } from "./ChipsModal";
 import { badgeFor, fmt, STREET_LABEL } from "./format";
 import "./holdem.css";
 
@@ -39,6 +40,8 @@ export function HoldemTable({ room }: { room: RoomView }) {
   const meId = useStore((s) => s.me?.playerId) ?? "";
   const skew = useStore((s) => s.skew);
   const prefs = useStore((s) => s.prefs);
+  const chipsOpen = useUI((s) => s.modal === "chips");
+  const isHost = room.hostId === meId;
   const portrait = usePortrait();
   const tableRef = useRef<HTMLDivElement>(null);
   const myCardsRef = useRef<HTMLDivElement>(null);
@@ -435,41 +438,52 @@ export function HoldemTable({ room }: { room: RoomView }) {
   );
 
   return (
-    <TableShell
-      room={room}
-      className="holdem-table"
-      bots
-      info={
-        <>
-          <span>Blinds <b>{settings.smallBlind}/{settings.bigBlind}</b></span>
-          {hand && <span>Hand <b>#{hand.handNo}</b></span>}
-        </>
-      }
-      tools={<button className="icon-btn" title="Hand rankings" aria-label="Hand rankings" onClick={() => openModal("ranks")}><Icon name="book" /></button>}
-      leaveWarning={inHand && handLive ? "You'll fold this hand and your chips leave with you." : "Your chips leave with you."}
-      feed={feed}
-      playerMeta={(p) => {
-        const st = view.status[p.id];
-        const chips = fmt(view.stacks[p.id] ?? 0) + " chips";
-        return st === "sitting-out" ? `${chips} · sitting out` : st === "busted" ? "Out of chips" : chips;
-      }}
-      menu={
-        <>
-          <button role="menuitemcheckbox" aria-checked={prefs.helpers} onClick={() => setPrefs({ helpers: !prefs.helpers })}>
-            <span>Show hand names</span>
-            <span className={"mini-switch" + (prefs.helpers ? " on" : "")} />
-          </button>
-          {myStatus === "sitting-out" ? (
-            <button role="menuitem" onClick={() => run("sit-in", "You're back in")}>I'm back, deal me in</button>
-          ) : (
-            myStatus !== "busted" && <button role="menuitem" onClick={() => run("sit-out", "You'll sit out from the next hand")}>Sit out next hand</button>
-          )}
-          {settings.allowRebuy && myStatus === "busted" && <button role="menuitem" onClick={() => run("rebuy", "Chips added")}>Rebuy {fmt(settings.startingStack)} chips</button>}
-        </>
-      }
-      stage={stage}
-      dock={dock}
-    />
+    <>
+      <TableShell
+        room={room}
+        className="holdem-table"
+        bots
+        info={
+          <>
+            <span>Blinds <b>{settings.smallBlind}/{settings.bigBlind}</b></span>
+            {hand && <span>Hand <b>#{hand.handNo}</b></span>}
+          </>
+        }
+        tools={<button className="icon-btn" title="Hand rankings" aria-label="Hand rankings" onClick={() => openModal("ranks")}><Icon name="book" /></button>}
+        leaveWarning={inHand && handLive ? "You'll fold this hand and your chips leave with you." : "Your chips leave with you."}
+        feed={feed}
+        playerMeta={(p) => {
+          const st = view.status[p.id];
+          const chips = fmt(view.stacks[p.id] ?? 0) + " chips";
+          return st === "sitting-out" ? `${chips} · sitting out` : st === "busted" ? "Out of chips" : chips;
+        }}
+        playersFooter={
+          isHost ? (
+            <button className="btn sm ghost add-bot" onClick={() => openModal("chips")}>
+              Manage chips
+            </button>
+          ) : null
+        }
+        menu={
+          <>
+            <button role="menuitemcheckbox" aria-checked={prefs.helpers} onClick={() => setPrefs({ helpers: !prefs.helpers })}>
+              <span>Show hand names</span>
+              <span className={"mini-switch" + (prefs.helpers ? " on" : "")} />
+            </button>
+            {isHost && <button role="menuitem" onClick={() => openModal("chips")}>Manage chips</button>}
+            {myStatus === "sitting-out" ? (
+              <button role="menuitem" onClick={() => run("sit-in", "You're back in")}>I'm back, deal me in</button>
+            ) : (
+              myStatus !== "busted" && <button role="menuitem" onClick={() => run("sit-out", "You'll sit out from the next hand")}>Sit out next hand</button>
+            )}
+            {settings.allowRebuy && myStatus === "busted" && <button role="menuitem" onClick={() => run("rebuy", "Chips added")}>Rebuy {fmt(settings.startingStack)} chips</button>}
+          </>
+        }
+        stage={stage}
+        dock={dock}
+      />
+      {chipsOpen && isHost && <ChipsModal room={room} view={view} />}
+    </>
   );
 }
 

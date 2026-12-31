@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** UI-only global state: which modal is open + transient toasts. */
-export type ModalName = "ranks" | "settings" | null;
+export type ModalName = "ranks" | "settings" | "chips" | null;
 
 export interface ConfirmOptions {
   title: string;

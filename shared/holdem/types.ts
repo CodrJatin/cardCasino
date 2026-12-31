@@ -49,7 +49,8 @@ export type HoldemCommand =
   | { type: "show" }
   | { type: "deal" }
   | { type: "pause" }
-  | { type: "resume" };
+  | { type: "resume" }
+  | { type: "adjust-chips"; target: "all" | string; mode: "add" | "deduct" | "set"; amount: number };
 
 export type Street = "preflop" | "flop" | "turn" | "river" | "showdown" | "complete";
 

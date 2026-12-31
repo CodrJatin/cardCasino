@@ -9,8 +9,8 @@ export interface GameHost {
   players(): RoomPlayer[];
   /** Ask the room to push fresh game views to every player. */
   emitState(): void;
-  /** Post a system line into the table chat. */
-  systemMessage(text: string): void;
+  /** Post a system line into the table chat (pass `showInChat` to also show it in the chat feed). */
+  systemMessage(text: string, showInChat?: boolean): void;
   /** Current host's player id (the host confirms each new hand/round). */
   hostId(): string;
 }

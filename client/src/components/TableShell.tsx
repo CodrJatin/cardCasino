@@ -30,11 +30,13 @@ export interface TableShellProps {
   bots?: boolean;
   /** Second line for each player in the Players tab (chips, cards left…). */
   playerMeta?: (p: RoomPlayer) => ReactNode;
+  /** Extra buttons under the player list (e.g. Manage chips). */
+  playersFooter?: ReactNode;
   className?: string;
 }
 
 /** Shared frame for every game's table: top bar, menu, leave confirmation, feed (log + chat) and layout. */
-export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWarning, bots, playerMeta, className = "" }: TableShellProps) {
+export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWarning, bots, playerMeta, playersFooter, className = "" }: TableShellProps) {
   const meId = useStore((s) => s.me?.playerId);
   const prefs = useStore((s) => s.prefs);
   const unread = useStore((s) => s.unread);
@@ -194,10 +196,15 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
                 room={room}
                 meta={playerMeta}
                 footer={
-                  isHost && bots ? (
-                    <button className="btn sm ghost add-bot" disabled={full} onClick={() => actions.addBot().catch((e: Error) => toast(e.message))}>
-                      <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
-                    </button>
+                  (isHost && bots) || playersFooter ? (
+                    <div className="players-footer">
+                      {isHost && bots && (
+                        <button className="btn sm ghost add-bot" disabled={full} onClick={() => actions.addBot().catch((e: Error) => toast(e.message))}>
+                          <Icon name="bot" />{full ? "Table is full" : "Add a bot"}
+                        </button>
+                      )}
+                      {playersFooter}
+                    </div>
                   ) : null
                 }
               />

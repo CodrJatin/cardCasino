@@ -44,7 +44,7 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
   const rows = useMemo(() => {
     const all: (FeedItem & { chat?: (typeof chat)[number] })[] = [
       ...items.filter((it) => it.tone === "big"),
-      ...chat.filter((m) => m.kind === "chat").map((m) => ({ key: `c${m.id}`, ts: m.ts, tone: "line" as const, playerId: m.playerId, node: null, chat: m })),
+      ...chat.filter((m) => m.kind === "chat" || m.showInChat).map((m) => ({ key: `c${m.id}`, ts: m.ts, tone: "line" as const, playerId: m.playerId, node: null, chat: m })),
     ];
     // Stable: items keep their order for equal timestamps.
     return all.map((r, i) => ({ r, i })).sort((a, b) => a.r.ts - b.r.ts || a.i - b.i).map((x) => x.r).slice(-160);
@@ -116,6 +116,13 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
         {rows.map((r) => {
           if (r.chat) {
             const m = r.chat;
+            if (m.kind === "system") {
+              return (
+                <div key={r.key} className="feed-sys">
+                  {m.text}
+                </div>
+              );
+            }
             const mine = m.playerId === meId;
             const p = player(m.playerId);
             return (
