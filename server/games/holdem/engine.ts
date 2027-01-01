@@ -258,8 +258,9 @@ function showdown(s: HandState, finalAggressorSeat: number | null): void {
       if (odd > 0) odd--;
       p.stack += amount;
       const v = values.get(p.id)!;
-      winners.push({ id: p.id, amount, potIndex: i, handName: v.name, best: [...v.best] });
-      log(s, { kind: "win", playerId: p.id, amount, handName: v.name, potIndex: i });
+      const uncontestedPot = elig.length === 1;
+      winners.push({ id: p.id, amount, potIndex: i, handName: uncontestedPot ? null : v.name, best: uncontestedPot ? null : [...v.best] });
+      log(s, { kind: "win", playerId: p.id, amount, handName: uncontestedPot ? null : v.name, potIndex: i });
     }
   });
   s.result = { uncontested: false, winners, shown, handNames, pots: s.pots.map((p) => ({ amount: p.amount, eligible: [...p.eligible] })) };
@@ -308,7 +309,7 @@ export function startHand(o: StartHandOptions): HandState {
   put(bb, o.bigBlind);
   bb.lastAction = { type: "post-bb", amount: bb.bet };
   log(s, { kind: "blind", playerId: bb.id, blind: "bb", amount: bb.bet });
-  s.currentBet = Math.max(sb.bet, bb.bet);
+  s.currentBet = o.bigBlind;
 
   const dealOrder = clockwiseAfter(s, button.seat);
   for (let r = 0; r < 2; r++) for (const p of dealOrder) p.hole.push(s.deck.shift()!);
@@ -324,7 +325,7 @@ export function legalActions(s: HandState, playerId: string): LegalActions | nul
   if (!p) return null;
   const toCall = Math.max(0, s.currentBet - p.bet);
   const callAmount = Math.min(toCall, p.stack);
-  const reopened = !p.acted || s.currentBet - p.betFacedWhenActed >= s.minRaise;
+  const reopened = !p.acted || p.betFacedWhenActed === 0 || s.currentBet - p.betFacedWhenActed >= s.minRaise;
   const opponentCanAct = s.players.some((q) => q !== p && !q.folded && !q.allIn);
   const maxRaiseTo = p.bet + p.stack;
   const target = s.currentBet === 0 ? s.bigBlind : s.currentBet + s.minRaise;

@@ -20,6 +20,7 @@ import { copyText, openModal, toast, useUI } from "../../lib/ui";
 import { ActionBar } from "./ActionBar";
 import { ChipsModal } from "./ChipsModal";
 import { badgeFor, fmt, STREET_LABEL } from "./format";
+import { summarizeResult } from "./results";
 import "./holdem.css";
 
 /* =====================================================================
@@ -497,6 +498,7 @@ function winFeed(hand: HandView, name: (id: string) => string, meId: string): (F
   const who = (id: string) => <b>{id === meId ? "You" : name(id)}</b>;
   const wins = hand.log.filter((e): e is Extract<LogEntry, { kind: "win" }> => e.kind === "win");
   const firstWinSeq = wins[0]?.seq ?? Infinity;
+  const summary = summarizeResult(r);
   const out: (FeedItem & { sig: string })[] = [];
   const ids = [...new Set(wins.map((w) => w.playerId))];
   for (const id of ids) {
@@ -504,7 +506,19 @@ function winFeed(hand: HandView, name: (id: string) => string, meId: string): (F
     const amount = mine.reduce((a, w) => a + w.amount, 0);
     const handName = mine.find((w) => w.handName)?.handName ?? null;
     const cards = (r.shown[id] ?? null) as CardCode[] | null;
-    const sig = `${amount}|${handName}|${cards?.join() ?? ""}`;
+    const myPots = [...new Set(mine.map((w) => w.potIndex))].sort((a, b) => a - b);
+    const hasSplitPot = myPots.some((i) => summary.splitPotIndices.has(i));
+    const allUncontestedSide = !r.uncontested && mine.every((w) => w.handName === null);
+    const potNote = summary.sidePotSplit
+      ? myPots.map((i) => (i === 0 ? "Main pot" : `Side pot ${i}`)).join(" + ")
+      : null;
+    const notes = [
+      `Hand #${hand.handNo}`,
+      potNote,
+      r.uncontested ? "everyone else folded" : allUncontestedSide ? "uncontested" : null,
+      hasSplitPot ? "pot split" : null,
+    ].filter(Boolean);
+    const sig = `${amount}|${handName}|${cards?.join() ?? ""}|${notes.join("|")}`;
     out.push({
       key: `h${hand.handNo}-win-${id}`,
       ts: mine[0].ts,
@@ -516,7 +530,7 @@ function winFeed(hand: HandView, name: (id: string) => string, meId: string): (F
           {who(id)} {id === meId ? "win" : "wins"} <em>{fmt(amount)}</em>
           {handName ? <> with {handName}</> : null}
           {cards && <span className="hand">{cards.map((c) => <MiniCard key={c} code={c} />)}</span>}
-          <span className="note">Hand #{hand.handNo}{r.uncontested ? " · everyone else folded" : ""}{ids.length > 1 ? " · pot split" : ""}</span>
+          <span className="note">{notes.join(" · ")}</span>
         </>
       ),
     });
@@ -554,17 +568,22 @@ function SeatTags({ pos, dealer, sb, bb }: { pos: { x: number; y: number }; deal
 
 function ResultCard({ hand, meId, players, nameOf }: { hand: HandView; meId: string; players: RoomPlayer[]; nameOf: (id: string) => string }) {
   const r = hand.result!;
-  const totals = new Map<string, number>();
-  r.winners.forEach((w) => totals.set(w.id, (totals.get(w.id) ?? 0) + w.amount));
-  const iWon = totals.has(meId);
-  const top = [...totals.entries()].sort((a, b) => b[1] - a[1]);
-  const lead = r.winners.find((w) => w.id === top[0][0]);
-  const split = totals.size > 1;
+  const summary = summarizeResult(r);
+  const { totals, split, sidePotSplit, pots } = summary;
+  const iWon = totals.some(([id]) => id === meId);
+  const lead = r.winners.find((w) => w.id === totals[0][0]);
   const note = r.uncontested ? "everyone else folded" : lead?.handName ?? "";
-  const winnerPlayers = top
+  const winnerPlayers = totals
     .map(([id]) => players.find((p) => p.id === id))
     .filter((p): p is RoomPlayer => !!p)
     .slice(0, 3);
+  const title = sidePotSplit
+    ? iWon ? "You win a pot!" : "Main & side pots"
+    : iWon && !split
+      ? "You win!"
+      : split
+        ? totals.map(([id]) => nameOf(id)).join(" & ") + " split it"
+        : `${nameOf(totals[0][0])} takes it`;
   return (
     <div className={"result-crest" + (iWon ? " is-me" : "")} aria-live="polite">
       {winnerPlayers.length > 0 && (
@@ -575,21 +594,37 @@ function ResultCard({ hand, meId, players, nameOf }: { hand: HandView; meId: str
         </div>
       )}
       <div className="crest-body">
-        <h3 className="crest-main">
-          {iWon && !split ? "You win!" : split ? top.map(([id]) => nameOf(id)).join(" & ") + " split it" : `${nameOf(top[0][0])} takes it`}
-        </h3>
+        <h3 className="crest-main">{title}</h3>
         <p className="crest-meta">
-          {top.map(([id, amt], i) => (
-            <span key={id}>
-              {i > 0 && <span className="sep"> · </span>}
-              {split && <>{nameOf(id)} </>}
-              <b>+{fmt(amt)}</b>
-            </span>
-          ))}
-          {note && (
+          {sidePotSplit ? (
+            pots.map((p, i) => {
+              const amt = p.winners.reduce((a, w) => a + w.amount, 0);
+              const who = p.winners.map((w) => nameOf(w.id)).join(" & ");
+              const hand = p.uncontested ? "uncontested" : p.winners[0]?.handName ?? "";
+              return (
+                <span key={p.potIndex}>
+                  {i > 0 && <span className="sep"> · </span>}
+                  {p.label}: {who} <b>+{fmt(amt)}</b>
+                  {p.split && <> (split)</>}
+                  {hand && <> · {hand}</>}
+                </span>
+              );
+            })
+          ) : (
             <>
-              <span className="sep">·</span>
-              <span>{note}</span>
+              {totals.map(([id, amt], i) => (
+                <span key={id}>
+                  {i > 0 && <span className="sep"> · </span>}
+                  {split && <>{nameOf(id)} </>}
+                  <b>+{fmt(amt)}</b>
+                </span>
+              ))}
+              {note && (
+                <>
+                  <span className="sep">·</span>
+                  <span>{note}</span>
+                </>
+              )}
             </>
           )}
         </p>

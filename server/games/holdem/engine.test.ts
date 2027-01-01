@@ -57,12 +57,16 @@ describe("button and blinds", () => {
     expect(startHand({ players, prevButtonSeat: 3, handNo: 3, smallBlind: 1, bigBlind: 2 }).buttonSeat).toBe(5);
   });
 
-  it("short big blind is all-in; currentBet is max posted blind", () => {
+  it("short big blind is all-in; currentBet stays at the full big blind", () => {
     const s = startHand({ players: mk([100, 100, 5]), prevButtonSeat: null, handNo: 1, smallBlind: 10, bigBlind: 20 });
     const bb = s.players[2];
     expect(bb.allIn).toBe(true);
     expect(bb.bet).toBe(5);
-    expect(s.currentBet).toBe(10);
+    expect(s.currentBet).toBe(20);
+    expect(s.toActId).toBe("p0");
+    const l = legalActions(s, "p0")!;
+    expect(l.callAmount).toBe(20);
+    expect(l.minRaiseTo).toBe(40);
   });
 });
 
@@ -186,6 +190,57 @@ describe("3+ players", () => {
     applyAction(s, "p2", { type: "call" });
     expect(needsAdvance(s)).toBe(true);
     expect(total(s)).toBe(2270);
+  });
+
+  it("short all-in opening bet after a check still allows the checker to raise", () => {
+    // seat0 = BTN (1000), seat1 = SB (1000), seat2 = BB (30 total -> 10 left after calling preflop)
+    const s = startHand({ players: mk([1000, 1000, 30]), prevButtonSeat: null, handNo: 1, smallBlind: 10, bigBlind: 20 });
+    applyAction(s, "p0", { type: "call" });
+    applyAction(s, "p1", { type: "call" });
+    applyAction(s, "p2", { type: "check" });
+    advance(s);
+    expect(s.street).toBe("flop");
+    expect(s.toActId).toBe("p1");
+    applyAction(s, "p1", { type: "check" });
+    applyAction(s, "p2", { type: "bet", amount: 10 }); // short opening all-in (< BB 20)
+    expect(s.currentBet).toBe(10);
+    expect(s.minRaise).toBe(20);
+    applyAction(s, "p0", { type: "call" });
+    // SB checked (never faced a bet), so SB may still raise to 30
+    const lsb = legalActions(s, "p1")!;
+    expect(lsb.canRaise).toBe(true);
+    expect(lsb.minRaiseTo).toBe(30);
+    applyAction(s, "p1", { type: "raise", amount: 30 });
+    expect(s.currentBet).toBe(30);
+  });
+
+  it("single-eligible side pot awards without a hand name while main pot shows down", () => {
+    // seat0 (BTN, 500) -> King high, seat1 (SB, 50) -> Two Pair, seat2 (BB, 500) folds on turn
+    const seats = [0, 1, 2];
+    const deck = deckFor(seats, 0, ["Kd Qh", "2c 7d", "9s 8c"], "2h 7s 3c Jc 4d");
+    const s = startHand({ players: mk([500, 50, 500]), prevButtonSeat: null, handNo: 1, smallBlind: 10, bigBlind: 20, deck });
+    applyAction(s, "p0", { type: "raise", amount: 100 });
+    applyAction(s, "p1", { type: "call" }); // all-in for 50
+    applyAction(s, "p2", { type: "call" }); // calls 100
+    advance(s); // flop
+    applyAction(s, "p2", { type: "bet", amount: 50 });
+    applyAction(s, "p0", { type: "call" });
+    advance(s); // turn
+    applyAction(s, "p2", { type: "check" });
+    applyAction(s, "p0", { type: "bet", amount: 50 });
+    applyAction(s, "p2", { type: "fold" }); // uncalled 50 returned; side pot 100 (eligible: p0 only)
+    advance(s); // river (all-in runout)
+    advance(s); // showdown
+    expect(s.street).toBe("complete");
+    expect(s.result!.pots).toEqual([
+      { amount: 150, eligible: ["p0", "p1"] },
+      { amount: 200, eligible: ["p0"] },
+    ]);
+    expect(s.result!.winners).toEqual([
+      expect.objectContaining({ id: "p1", potIndex: 0, amount: 150, handName: "Two Pair" }),
+      expect.objectContaining({ id: "p0", potIndex: 1, amount: 200, handName: null, best: null }),
+    ]);
+    expect(total(s)).toBe(1050);
   });
 
   it("side pots with three all-in sizes conserve chips", () => {
