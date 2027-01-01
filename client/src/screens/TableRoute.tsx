@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { gameInfo } from "../../../shared/games";
-import type { GameId } from "../../../shared/protocol";
+import type { RoomPeekResult } from "../../../shared/protocol";
 import { Brand, Icon } from "../components/Icons";
 import { Shuffle } from "../components/Shuffle";
 import { CLIENT_GAMES } from "../games/registry";
 import { navigate } from "../lib/router";
 import { session } from "../lib/session";
-import { joinTable, peekTable, useStore } from "../lib/store";
+import { cancelJoin, clearJoinError, joinTable, peekTable, useStore } from "../lib/store";
 import { toast } from "../lib/ui";
 import { Lobby } from "./Lobby";
 
@@ -70,8 +70,11 @@ function InRoom() {
 
 function JoinGate({ code, connected }: { code: string; connected: boolean }) {
   const saved = session.seat(code);
+  const pendingJoin = useStore((s) => s.pendingJoin);
+  const joinError = useStore((s) => s.joinError);
+  const waiting = pendingJoin?.code === code;
   const [name, setName] = useState(session.name());
-  const [info, setInfo] = useState<{ tableName: string; gameId: GameId; players: number; maxPlayers: number; status: string } | null>(null);
+  const [info, setInfo] = useState<RoomPeekResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const tried = useRef(false);
@@ -91,10 +94,27 @@ function JoinGate({ code, connected }: { code: string; connected: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected]);
 
+  // Clear local busy state when a pending request resolves/fails.
+  useEffect(() => {
+    if (!waiting && joinError) {
+      setBusy(false);
+      setError(joinError);
+      loadInfo();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, joinError]);
+
+  useEffect(() => () => void clearJoinError(), []);
+
   function loadInfo() {
     peekTable(code)
-      .then(setInfo)
-      .catch((e: Error) => setError(e.message));
+      .then((res) => {
+        setInfo(res);
+      })
+      .catch((e: Error) => {
+        setInfo(null);
+        setError(e.message);
+      });
   }
 
   const submit = async (e: React.FormEvent) => {
@@ -103,20 +123,63 @@ function JoinGate({ code, connected }: { code: string; connected: boolean }) {
     setBusy(true);
     setError("");
     try {
-      await joinTable(code, name.trim());
+      const res = await joinTable(code, name.trim());
+      if ("pending" in res && res.pending) setBusy(false);
     } catch (err) {
       setError((err as Error).message);
       setBusy(false);
     }
   };
 
+  const cancel = () => {
+    cancelJoin();
+    setBusy(false);
+    setError("");
+    loadInfo();
+  };
+
+  const goHome = () => {
+    if (waiting) cancelJoin();
+    navigate("/");
+  };
+
   if (busy && saved) return <Shuffle label="Finding your seat" sub={`Table ${code}`} />;
 
+  if (waiting) {
+    return (
+      <section className="screen is-active" aria-label="Waiting to join">
+        <header className="topbar">
+          <button className="plain" onClick={goHome} aria-label="Home"><Brand /></button>
+        </header>
+        <div className="join-wrap">
+          <div className="join-card join-waiting" role="status" aria-live="polite">
+            <div className="join-waiting-ring" aria-hidden="true">
+              <Icon name="lock" size={24} />
+            </div>
+            <span className="eyebrow">Room is locked</span>
+            <h2>{pendingJoin.tableName || `Table ${code}`}</h2>
+            <p className="muted">
+              Asking the host to let you in<span className="waiting-dots"><i /><i /><i /></span>
+            </p>
+            <div className="join-waiting-as">
+              Joining as <b>{pendingJoin.name}</b>
+            </div>
+            <div className="join-waiting-actions">
+              <button type="button" className="btn ghost" onClick={cancel}>Cancel request</button>
+              <button type="button" className="btn" onClick={goHome}>Back to home</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const full = info && info.players >= info.maxPlayers;
+  const shownError = error || joinError || "";
   return (
     <section className="screen is-active" aria-label="Join table">
       <header className="topbar">
-        <button className="plain" onClick={() => navigate("/")} aria-label="Home"><Brand /></button>
+        <button className="plain" onClick={goHome} aria-label="Home"><Brand /></button>
       </header>
       <div className="join-wrap">
         <form className="join-card" onSubmit={submit}>
@@ -128,10 +191,10 @@ function JoinGate({ code, connected }: { code: string; connected: boolean }) {
                 {gameInfo(info.gameId).name} · {info.players} of {info.maxPlayers} seats taken{info.status === "playing" ? " · game in progress" : ""}
               </p>
             </>
-          ) : error ? (
+          ) : shownError ? (
             <>
               <h2>Table not found</h2>
-              <p className="muted">{error} Check the code with whoever invited you.</p>
+              <p className="muted">{shownError} Check the code with whoever invited you.</p>
             </>
           ) : (
             <>
@@ -139,7 +202,14 @@ function JoinGate({ code, connected }: { code: string; connected: boolean }) {
               <p className="muted">Looking up the table<span className="waiting-dots"><i /><i /><i /></span></p>
             </>
           )}
-          <div className="code-chip" aria-label={`Table code ${code}`}>{code}</div>
+          <div className="code-chip-row">
+            <div className="code-chip" aria-label={`Table code ${code}`}>{code}</div>
+            {info?.locked && (
+              <span className="lock-note">
+                <Icon name="lock" size={13} /> Locked · Ask to join
+              </span>
+            )}
+          </div>
           {info && !full && (
             <>
               <label className="field">
@@ -147,15 +217,23 @@ function JoinGate({ code, connected }: { code: string; connected: boolean }) {
                 <input className="text-input" autoFocus value={name} maxLength={16} placeholder="e.g. Sam" onChange={(e) => setName(e.target.value)} />
               </label>
               {info.status === "playing" && <p className="hint">The game's already running. You'll be dealt in from the next hand.</p>}
-              {error && <p className="form-error" role="alert">{error}</p>}
+              {shownError && <p className="form-error" role="alert">{shownError}</p>}
               <button className="btn gold lg" disabled={busy || !name.trim()}>
-                {busy ? "Joining…" : "Take a seat"} <Icon name="arrow" />
+                {info.locked ? (
+                  <>
+                    <Icon name="lock" size={16} /> {busy ? "Asking…" : "Ask to join"}
+                  </>
+                ) : (
+                  <>
+                    {busy ? "Joining…" : "Take a seat"} <Icon name="arrow" />
+                  </>
+                )}
               </button>
             </>
           )}
           {full && <p className="form-error">This table is full.</p>}
-          {(error && !info) || full ? (
-            <button type="button" className="btn" onClick={() => navigate("/")}>Back to home</button>
+          {(shownError && !info) || full ? (
+            <button type="button" className="btn" onClick={goHome}>Back to home</button>
           ) : null}
         </form>
       </div>

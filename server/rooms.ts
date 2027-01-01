@@ -13,7 +13,10 @@ import {
   MAX_NAME,
   type ChatMessage,
   type GameId,
+  type JoinRequestView,
+  type JoinResponse,
   type JoinResult,
+  type RoomPeekResult,
   type RoomPlayer,
   type RoomView,
   type ServerToClient,
@@ -55,6 +58,8 @@ export interface RoomTiming {
   chatRepeatMs: number;
   /** How many times a player may send the same message in a row within `chatRepeatMs`. */
   chatMaxRepeats: number;
+  /** How long a denied guest must wait before knocking again from the same device. */
+  joinDenyCooldownMs: number;
 }
 
 export const DEFAULT_ROOM_TIMING: RoomTiming = {
@@ -66,10 +71,12 @@ export const DEFAULT_ROOM_TIMING: RoomTiming = {
   chatMinGapMs: 700,
   chatRepeatMs: 10_000,
   chatMaxRepeats: 3,
+  joinDenyCooldownMs: 10_000,
 };
 
 const CHAT_HISTORY = 60;
 const MAX_TABLE_NAME = 32;
+const MAX_JOIN_REQUESTS = 20;
 const AVATARS = 20;
 const VOICE_TOKEN_MIN_GAP_MS = 5_000;
 const VOICE_TOKEN_WINDOW_MS = 60_000;
@@ -127,12 +134,23 @@ interface Member {
   bot: boolean;
 }
 
+interface JoinRequest {
+  id: string;
+  socketId: string;
+  name: string;
+  device: string | null;
+  at: number;
+}
+
 export class Room {
   readonly members = new Map<string, Member>();
+  /** Pending knock requests while the room is locked (keyed by request id). */
+  readonly joinRequests = new Map<string, JoinRequest>();
   /** Random 128-bit LiveKit room name (never derived from the guessable 6-letter table code). */
   readonly voiceRoomId = randomBytes(16).toString("base64url");
   hostId = "";
   status: RoomView["status"] = "lobby";
+  locked = false;
   chat: ChatMessage[] = [];
   game: GameInstance | null = null;
   private chatSeq = 0;
@@ -145,6 +163,8 @@ export class Room {
   private savedSettings = new Map<GameId, unknown>();
   /** Seat tokens and browser ids the host has banned. */
   private banned = new Set<string>();
+  /** Browser ids recently denied, mapped to cooldown expiry timestamp. */
+  private deniedDevices = new Map<string, number>();
 
   constructor(
     readonly code: string,
@@ -170,7 +190,13 @@ export class Room {
       .map((m) => ({ id: m.id, name: m.name, seat: m.seat, avatar: m.avatar, isHost: m.id === this.hostId, connected: m.connected, ...(m.bot ? { bot: true } : {}) }));
   }
 
-  view(): RoomView {
+  pendingRequestViews(): JoinRequestView[] {
+    return [...this.joinRequests.values()]
+      .sort((a, b) => a.at - b.at)
+      .map((r) => ({ id: r.id, name: r.name, at: r.at }));
+  }
+
+  view(forHost = false): RoomView {
     return {
       code: this.code,
       gameId: this.gameId,
@@ -182,12 +208,23 @@ export class Room {
       status: this.status,
       chat: this.chat,
       voiceEnabled: this.mgr.voice.enabled,
+      locked: this.locked,
+      ...(forHost ? { joinRequests: this.pendingRequestViews() } : {}),
     };
   }
 
   broadcast(): void {
-    const view = this.view();
-    for (const m of this.members.values()) if (m.socketId) this.mgr.transport.emit(m.socketId, "room:state", view);
+    const guestView = this.view(false);
+    const hostView = this.view(true);
+    for (const m of this.members.values()) {
+      if (m.socketId) this.mgr.transport.emit(m.socketId, "room:state", m.id === this.hostId ? hostView : guestView);
+    }
+  }
+
+  /** Send an updated room view only to the host (used when admit requests change). */
+  private broadcastHost(): void {
+    const host = this.members.get(this.hostId);
+    if (host?.socketId) this.mgr.transport.emit(host.socketId, "room:state", this.view(true));
   }
 
   /** Personalised game views: each player only ever gets viewFor(themselves). */
@@ -448,6 +485,109 @@ export class Room {
     this.idleTimer = null;
   }
 
+  addJoinRequest(socketId: string, rawName: unknown, device: string | null): JoinRequest {
+    const now = Date.now();
+    for (const [d, until] of this.deniedDevices) if (until <= now) this.deniedDevices.delete(d);
+    if (device && (this.deniedDevices.get(device) ?? 0) > now) {
+      throw new RoomError("The host declined your request. Please wait a moment before asking again.");
+    }
+    const existing = [...this.joinRequests.values()].find((r) => r.socketId === socketId);
+    const name = sanitizeName(rawName);
+    if (existing) {
+      existing.name = name;
+      this.broadcastHost();
+      return existing;
+    }
+    if (this.joinRequests.size >= MAX_JOIN_REQUESTS) {
+      throw new RoomError("Too many people are waiting to join right now. Please try again in a moment.");
+    }
+    const req: JoinRequest = { id: randomUUID(), socketId, name, device, at: now };
+    this.joinRequests.set(req.id, req);
+    this.mgr.trackPending(socketId, this.code, req.id);
+    this.broadcastHost();
+    return req;
+  }
+
+  removeJoinRequest(requestId: string): JoinRequest | undefined {
+    const req = this.joinRequests.get(requestId);
+    if (!req) return undefined;
+    this.joinRequests.delete(requestId);
+    this.mgr.untrackPending(req.socketId);
+    this.broadcastHost();
+    return req;
+  }
+
+  setLocked(byId: string, p: Record<string, unknown>): void {
+    this.requireHost(byId);
+    const locked = p.locked === true;
+    if (this.locked === locked) return;
+    this.locked = locked;
+    if (!locked) this.deniedDevices.clear();
+    const who = this.members.get(byId)?.name ?? "Host";
+    this.system(locked ? `${who} locked the room. New players will need to ask to join.` : `${who} opened the room. Anyone with the link can join.`);
+    this.broadcast();
+  }
+
+  private admitOne(req: JoinRequest): void {
+    this.joinRequests.delete(req.id);
+    this.mgr.untrackPending(req.socketId);
+    if (this.isBanned(null, req.device)) {
+      this.mgr.transport.emit(req.socketId, "room:joinResult", {
+        code: this.code,
+        ok: false,
+        error: "The host has banned you from this table.",
+      });
+      this.broadcastHost();
+      return;
+    }
+    if (req.device) this.deniedDevices.delete(req.device);
+    const member = this.addMember(req.name, req.socketId, false, req.device);
+    this.mgr.bind(req.socketId, this.code, member.id);
+    this.mgr.transport.emit(req.socketId, "room:joinResult", {
+      code: this.code,
+      ok: true,
+      playerId: member.id,
+      token: member.token,
+    });
+  }
+
+  admit(byId: string, p: Record<string, unknown>): void {
+    this.requireHost(byId);
+    if (p.all === true) {
+      const queue = [...this.joinRequests.values()].sort((a, b) => a.at - b.at);
+      if (queue.length === 0) return;
+      if (this.members.size >= this.maxPlayers) throw new RoomError("This table is full.");
+      for (const req of queue) {
+        if (this.members.size >= this.maxPlayers) break;
+        this.admitOne(req);
+      }
+      return;
+    }
+    const requestId = typeof p.requestId === "string" ? p.requestId : "";
+    const req = this.joinRequests.get(requestId);
+    if (!req) throw new RoomError("That request is no longer waiting.");
+    if (this.members.size >= this.maxPlayers) throw new RoomError("This table is full.");
+    this.admitOne(req);
+  }
+
+  deny(byId: string, p: Record<string, unknown>): void {
+    this.requireHost(byId);
+    const requestId = typeof p.requestId === "string" ? p.requestId : "";
+    const req = this.joinRequests.get(requestId);
+    if (!req) throw new RoomError("That request is no longer waiting.");
+    this.joinRequests.delete(req.id);
+    this.mgr.untrackPending(req.socketId);
+    if (req.device && this.mgr.timing.joinDenyCooldownMs > 0) {
+      this.deniedDevices.set(req.device, Date.now() + this.mgr.timing.joinDenyCooldownMs);
+    }
+    this.mgr.transport.emit(req.socketId, "room:joinResult", {
+      code: this.code,
+      ok: false,
+      error: "The host declined your request to join.",
+    });
+    this.broadcastHost();
+  }
+
   /* ----- host actions ----- */
 
   requireHost(id: string): void {
@@ -603,6 +743,15 @@ export class Room {
     this.game = null;
     this.clearAllBots();
     this.clearIdle();
+    for (const req of this.joinRequests.values()) {
+      this.mgr.untrackPending(req.socketId);
+      this.mgr.transport.emit(req.socketId, "room:joinResult", {
+        code: this.code,
+        ok: false,
+        error: "This table is no longer available.",
+      });
+    }
+    this.joinRequests.clear();
     for (const m of this.members.values()) {
       if (m.removalTimer) clearTimeout(m.removalTimer);
       if (m.socketId) this.mgr.unbind(m.socketId);
@@ -618,10 +767,17 @@ interface Binding {
   playerId: string;
 }
 
+interface PendingBinding {
+  code: string;
+  requestId: string;
+}
+
 export class RoomManager {
   readonly rooms = new Map<string, Room>();
   /** socket id -> the seat it currently controls. */
   private bindings = new Map<string, Binding>();
+  /** socket id -> pending admit request in a locked room. */
+  private pendingJoins = new Map<string, PendingBinding>();
   readonly timing: RoomTiming;
 
   constructor(
@@ -640,8 +796,27 @@ export class RoomManager {
     }
   }
 
+  bind(socketId: string, code: string, playerId: string): void {
+    this.bindings.set(socketId, { code, playerId });
+  }
+
   unbind(socketId: string): void {
     this.bindings.delete(socketId);
+  }
+
+  trackPending(socketId: string, code: string, requestId: string): void {
+    this.pendingJoins.set(socketId, { code, requestId });
+  }
+
+  untrackPending(socketId: string): void {
+    this.pendingJoins.delete(socketId);
+  }
+
+  cancelJoin(socketId: string): void {
+    const p = this.pendingJoins.get(socketId);
+    if (!p) return;
+    this.pendingJoins.delete(socketId);
+    this.rooms.get(p.code)?.removeJoinRequest(p.requestId);
   }
 
   deleteRoom(code: string): void {
@@ -659,10 +834,12 @@ export class RoomManager {
     return { room, playerId: b.playerId };
   }
 
-  /** If this socket already controls a seat elsewhere, give it up first. */
-  private releaseSocket(socketId: string, keep?: { code: string; playerId: string }): void {
+  /** If this socket already controls a seat (or is knocking) elsewhere, give it up first. */
+  private releaseSocket(socketId: string, keep?: { code: string; playerId?: string }): void {
+    const pending = this.pendingJoins.get(socketId);
+    if (pending && (!keep || pending.code !== keep.code || keep.playerId)) this.cancelJoin(socketId);
     const b = this.bindings.get(socketId);
-    if (!b || (keep && b.code === keep.code && b.playerId === keep.playerId)) return;
+    if (!b || (keep?.playerId && b.code === keep.code && b.playerId === keep.playerId)) return;
     this.leave(socketId);
   }
 
@@ -686,7 +863,7 @@ export class RoomManager {
     return this.result(room, member.id);
   }
 
-  join(socketId: string, payload: unknown): JoinResult {
+  join(socketId: string, payload: unknown): JoinResponse {
     const p = asObj(payload);
     const code = normalizeCode(p.code);
     const room = code ? this.rooms.get(code) : undefined;
@@ -704,6 +881,11 @@ export class RoomManager {
     }
 
     if (room.members.size >= room.maxPlayers) throw new RoomError("This table is full.");
+    if (room.locked) {
+      this.releaseSocket(socketId, { code: room.code });
+      room.addJoinRequest(socketId, p.name, device);
+      return { pending: true, code: room.code, tableName: room.tableName };
+    }
     this.releaseSocket(socketId);
     // addMember broadcasts straight to member socket ids, so the new socket gets room/game state too.
     const member = room.addMember(p.name, socketId, false, device);
@@ -711,14 +893,22 @@ export class RoomManager {
     return this.result(room, member.id);
   }
 
-  peek(payload: unknown) {
+  peek(payload: unknown): RoomPeekResult {
     const code = normalizeCode(asObj(payload).code);
     const room = code ? this.rooms.get(code) : undefined;
     if (!room) throw new RoomError("No table with that code.");
-    return { tableName: room.tableName, gameId: room.gameId, players: room.members.size, maxPlayers: room.maxPlayers, status: room.status };
+    return {
+      tableName: room.tableName,
+      gameId: room.gameId,
+      players: room.members.size,
+      maxPlayers: room.maxPlayers,
+      status: room.status,
+      locked: room.locked,
+    };
   }
 
   leave(socketId: string): void {
+    this.cancelJoin(socketId);
     const b = this.bindings.get(socketId);
     if (!b) return;
     this.unbind(socketId);
@@ -726,6 +916,7 @@ export class RoomManager {
   }
 
   disconnect(socketId: string): void {
+    this.cancelJoin(socketId);
     const b = this.bindings.get(socketId);
     if (!b) return;
     this.unbind(socketId);
@@ -737,6 +928,21 @@ export class RoomManager {
   settings(socketId: string, payload: unknown): void {
     const { room, playerId } = this.seatOf(socketId);
     room.updateSettings(playerId, asObj(payload));
+  }
+
+  lock(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.setLocked(playerId, asObj(payload));
+  }
+
+  admit(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.admit(playerId, asObj(payload));
+  }
+
+  deny(socketId: string, payload: unknown): void {
+    const { room, playerId } = this.seatOf(socketId);
+    room.deny(playerId, asObj(payload));
   }
 
   start(socketId: string): void {

@@ -32,6 +32,8 @@ const SPRITE = `
 <symbol id="i-micOff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M9 9v2a3 3 0 0 0 5.1 2.1M15 9.3V6a3 3 0 0 0-5.9-.8"/><path d="M5 11a7 7 0 0 0 11.7 5.2M19 11c0 1.4-.4 2.7-1.1 3.8M12 18v3M9 21h6"/></g></symbol>
 <symbol id="i-headphones" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="13" width="4" height="6" rx="1.5"/><rect x="17" y="13" width="4" height="6" rx="1.5"/></g></symbol>
 <symbol id="i-phoneOff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.7 13.3l-2.6 2.6a14.5 14.5 0 0 1-4.8-4.8l2.6-2.6a2 2 0 0 0 .4-2.1L5.1 3.5a2 2 0 0 0-2.1-1.2L2 2.5A2 2 0 0 0 .4 4.7c1.2 9 8.9 16.7 17.9 17.9a2 2 0 0 0 2.2-1.6l.2-1a2 2 0 0 0-1.2-2.1l-2.9-1.2a2 2 0 0 0-2.1.4"/><path d="M15 4l5 5M20 4l-5 5"/></g></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></g></symbol>
+<symbol id="i-unlock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.7"/><circle cx="12" cy="16" r="1" fill="currentColor" stroke="none"/></g></symbol>
 <symbol id="chip-art" viewBox="0 0 100 100">
   <circle cx="50" cy="50" r="48" fill="#141a24"/>
   <circle cx="50" cy="50" r="48" fill="none" stroke="#e0b062" stroke-width="10" stroke-dasharray="14 11.13"/>
@@ -47,7 +49,7 @@ export function Sprite() {
 export type IconName =
   | "logo" | "copy" | "link" | "share" | "book" | "sound" | "mute" | "gear" | "leave" | "panel"
   | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards" | "eye" | "users"
-  | "mic" | "micOff" | "headphones" | "phoneOff";
+  | "mic" | "micOff" | "headphones" | "phoneOff" | "lock" | "unlock";
 
 export function Icon({ name, className, size }: { name: IconName; className?: string; size?: number }) {
   return (

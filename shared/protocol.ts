@@ -36,6 +36,13 @@ export interface ChatMessage {
   showInChat?: boolean;
 }
 
+export interface JoinRequestView {
+  id: string;
+  name: string;
+  /** Epoch ms when the guest asked to join. */
+  at: number;
+}
+
 export interface RoomView {
   code: string;
   gameId: GameId;
@@ -49,6 +56,10 @@ export interface RoomView {
   chat: ChatMessage[];
   /** True when the server has valid LiveKit voice configuration. */
   voiceEnabled: boolean;
+  /** When true, new guests must be admitted by the host before entering. */
+  locked: boolean;
+  /** Pending admit requests (only populated for the host). */
+  joinRequests?: JoinRequestView[];
 }
 
 export interface VoiceTokenResult {
@@ -79,14 +90,43 @@ export interface JoinResult {
   token: string;
 }
 
+export interface JoinPendingResult {
+  pending: true;
+  code: string;
+  tableName: string;
+}
+
+export type JoinResponse = JoinResult | JoinPendingResult;
+
+export type JoinDecision =
+  | ({ code: string; ok: true } & JoinResult)
+  | { code: string; ok: false; error: string };
+
+export interface RoomPeekResult {
+  tableName: string;
+  gameId: GameId;
+  players: number;
+  maxPlayers: number;
+  status: RoomView["status"];
+  locked: boolean;
+}
+
 export interface ClientToServer {
   /** `device` is a random id the browser keeps, so a banned player can't simply rejoin. */
   "room:create": (p: { name: string; gameId: GameId; settings: unknown; tableName?: string; device?: string }, ack: Ack<JoinResult>) => void;
-  "room:join": (p: { code: string; name: string; token?: string; device?: string }, ack: Ack<JoinResult>) => void;
+  "room:join": (p: { code: string; name: string; token?: string; device?: string }, ack: Ack<JoinResponse>) => void;
+  /** Guest cancels a pending admit request while waiting to be let in. */
+  "room:cancelJoin": () => void;
   /** Cheap existence check used by the join box before asking for a name. */
-  "room:peek": (p: { code: string }, ack: Ack<{ tableName: string; gameId: GameId; players: number; maxPlayers: number; status: RoomView["status"] }>) => void;
+  "room:peek": (p: { code: string }, ack: Ack<RoomPeekResult>) => void;
   "room:leave": () => void;
   "room:settings": (p: { settings: unknown; tableName?: string }, ack: Ack) => void;
+  /** Host locks or opens the room for new guests. */
+  "room:lock": (p: { locked: boolean }, ack: Ack) => void;
+  /** Host admits a waiting guest (or everyone waiting when `all: true`). */
+  "room:admit": (p: { requestId?: string; all?: boolean }, ack: Ack) => void;
+  /** Host declines a waiting guest's request. */
+  "room:deny": (p: { requestId: string }, ack: Ack) => void;
   "room:start": (ack: Ack) => void;
   /** Host ends the game and returns everyone to the waiting room. */
   "room:end": (ack: Ack) => void;
@@ -117,4 +157,6 @@ export interface ServerToClient {
   "game:state": (view: unknown) => void;
   "chat:message": (msg: ChatMessage) => void;
   "room:kicked": (p: { reason: string }) => void;
+  /** Sent to a waiting guest when the host admits or denies them (or the room closes). */
+  "room:joinResult": (res: JoinDecision) => void;
 }

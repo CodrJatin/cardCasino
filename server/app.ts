@@ -118,9 +118,13 @@ export function createServer(opts: ServerOptions = {}): AppServer {
     // Listeners are typed by the contract, but payloads are untrusted: managers re-validate everything.
     socket.on("room:create", (p, ack) => respond(ack, () => rooms.create(socket.id, p)));
     socket.on("room:join", (p, ack) => respond(ack, () => rooms.join(socket.id, p)));
+    socket.on("room:cancelJoin", () => quietly(() => rooms.cancelJoin(socket.id)));
     socket.on("room:peek", (p, ack) => respond(ack, () => rooms.peek(p)));
     socket.on("room:leave", () => quietly(() => rooms.leave(socket.id)));
     socket.on("room:settings", (p, ack) => respond(ack, () => rooms.settings(socket.id, p)));
+    socket.on("room:lock", (p, ack) => respond(ack, () => rooms.lock(socket.id, p)));
+    socket.on("room:admit", (p, ack) => respond(ack, () => rooms.admit(socket.id, p)));
+    socket.on("room:deny", (p, ack) => respond(ack, () => rooms.deny(socket.id, p)));
     socket.on("room:start", (ack) => respond(ack, () => rooms.start(socket.id)));
     socket.on("room:end", (ack) => respond(ack, () => rooms.end(socket.id)));
     socket.on("room:switchGame", (p, ack) => respond(ack, () => rooms.switchGame(socket.id, p)));

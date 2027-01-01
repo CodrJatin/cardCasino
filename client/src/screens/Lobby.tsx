@@ -6,6 +6,7 @@ import { MiniCard } from "../components/Card";
 import { Feed } from "../components/Feed";
 import { PlayersPanel } from "../components/PlayersPanel";
 import { Brand, Icon } from "../components/Icons";
+import { JoinRequestsToast, usePendingRequests } from "../components/JoinRequests";
 import { PingBadge } from "../components/PingBadge";
 import { ChatBubble } from "../components/SeatPod";
 import { useIsSpeaking, VoiceAvatarBadge, VoiceControls } from "../components/VoiceControls";
@@ -15,7 +16,7 @@ import { compactSeats, pct, seatPoint } from "../lib/geometry";
 import { inviteUrl, navigate } from "../lib/router";
 import { actions, leaveTable, useStore } from "../lib/store";
 import { askConfirm, copyText, openModal, shareInvite, toast } from "../lib/ui";
-import { usePortrait } from "../lib/hooks";
+import { useMedia, usePortrait } from "../lib/hooks";
 
 export function Lobby({ room }: { room: RoomView }) {
   const meId = useStore((s) => s.me?.playerId);
@@ -24,12 +25,26 @@ export function Lobby({ room }: { room: RoomView }) {
   const game = CLIENT_GAMES[room.gameId]!;
   const info = gameInfo(room.gameId);
   const [starting, setStarting] = useState(false);
+  const [lockBusy, setLockBusy] = useState(false);
   const [tab, setTab] = useState<"players" | "chat">("players");
   const unread = useStore((s) => s.unread);
+  const pendingRequests = usePendingRequests(room);
   const portrait = usePortrait();
+  const wide = useMedia("(min-width: 1181px)");
   const url = inviteUrl(room.code);
   const enough = room.players.length >= info.minPlayers;
   const full = room.players.length >= room.maxPlayers;
+
+  const toggleLock = async () => {
+    if (!isHost || lockBusy) return;
+    setLockBusy(true);
+    try {
+      await actions.lock(!room.locked);
+    } catch (e) {
+      toast((e as Error).message);
+    }
+    setLockBusy(false);
+  };
 
   const start = async () => {
     setStarting(true);
@@ -114,6 +129,11 @@ export function Lobby({ room }: { room: RoomView }) {
             <p>
               {info.name} · {room.players.length} of {room.maxPlayers} seats taken
               {!enough && <> · need {info.minPlayers - room.players.length} more to start</>}
+              {room.locked && (
+                <span className="stage-lock-pill" title="New players must ask the host to join">
+                  <Icon name="lock" size={11} /> Locked
+                </span>
+              )}
             </p>
           </div>
           <div className="table-wrap">
@@ -156,6 +176,7 @@ export function Lobby({ room }: { room: RoomView }) {
           <div className="rail-tabs" role="tablist">
             <button role="tab" aria-selected={tab === "players"} className={tab === "players" ? "is-on" : ""} onClick={() => setTab("players")}>
               Players · {room.players.length}
+              {pendingRequests.length > 0 && <span className="tab-count is-alert">{pendingRequests.length}</span>}
             </button>
             <button role="tab" aria-selected={tab === "chat"} className={tab === "chat" ? "is-on" : ""} onClick={() => setTab("chat")}>
               Chat{unread > 0 && tab !== "chat" && <span className="dot" />}
@@ -185,6 +206,25 @@ export function Lobby({ room }: { room: RoomView }) {
                     <Icon name="share" size={13} /> Share
                   </button>
                 </div>
+                {isHost && (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={room.locked}
+                    className={"lock-toggle-row" + (room.locked ? " is-locked" : "")}
+                    disabled={lockBusy}
+                    onClick={toggleLock}
+                  >
+                    <span className="lock-toggle-icon" aria-hidden="true">
+                      <Icon name={room.locked ? "lock" : "unlock"} size={14} />
+                    </span>
+                    <span className="lock-toggle-txt">
+                      <b>{room.locked ? "Room locked" : "Room open"}</b>
+                      <small>{room.locked ? "New players ask to join" : "Anyone with the link can join"}</small>
+                    </span>
+                    <span className={"mini-switch" + (room.locked ? " on" : "")} aria-hidden="true" />
+                  </button>
+                )}
               </div>
               <PlayersPanel
                 room={room}
@@ -211,6 +251,7 @@ export function Lobby({ room }: { room: RoomView }) {
           )}
         </div>
       </div>
+      <JoinRequestsToast room={room} hidden={wide && tab === "players"} />
     </section>
   );
 }

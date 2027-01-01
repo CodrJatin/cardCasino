@@ -5,6 +5,7 @@ import { askConfirm, toast } from "../lib/ui";
 import { setLocalParticipantVolume, toggleLocalParticipantMute, useVoice } from "../lib/voice";
 import { Avatar } from "./Avatar";
 import { Icon } from "./Icons";
+import { JoinRequestsSection } from "./JoinRequests";
 
 export interface PlayersPanelProps {
   room: RoomView;
@@ -42,6 +43,7 @@ export function PlayersPanel({ room, meta, footer }: PlayersPanelProps) {
 
   return (
     <div className="players-panel">
+      <JoinRequestsSection room={room} />
       <ul className="plist">
         {players.map((p) => {
           const mine = p.id === meId;

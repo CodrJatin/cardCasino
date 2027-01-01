@@ -7,6 +7,7 @@ import { actions, leaveTable, setPrefs, useStore } from "../lib/store";
 import { askConfirm, copyText, openModal, toast, useUI } from "../lib/ui";
 import { Feed, type FeedItem } from "./Feed";
 import { Brand, Icon } from "./Icons";
+import { JoinRequestsToast, usePendingRequests } from "./JoinRequests";
 import { PingBadge } from "./PingBadge";
 import { PlayersPanel } from "./PlayersPanel";
 import { SettingsModal } from "./SettingsModal";
@@ -50,6 +51,7 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
   const [menuOpen, setMenuOpen] = useState(false);
   const [tab, setTab] = useState<"chat" | "players">("chat");
   const isHost = room.hostId === meId;
+  const pendingRequests = usePendingRequests(room);
   const audioInputs = useVoice((s) => s.audioInputs);
   const selectedInputId = useVoice((s) => s.selectedInputId);
   const phase = useStore((s) => (s.game as { phase?: string } | null)?.phase);
@@ -107,6 +109,15 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
           <span className="div" />
           <div className="room-chip">
             <span className="hide-sm">{gameInfo(room.gameId).name}</span> <b>{room.code}</b>
+            {room.locked && (
+              <span
+                className="room-lock-badge"
+                title="Room is locked — new players must ask the host to join"
+                aria-label="Room is locked"
+              >
+                <Icon name="lock" size={12} />
+              </span>
+            )}
             <button onClick={() => copyText(inviteUrl(room.code), "Invite link copied")}>Invite</button>
           </div>
           {info && <div className="blind-info">{info}</div>}
@@ -176,6 +187,16 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
                     ))}
                     <hr />
                     <span className="menu-label">Host</span>
+                    <button
+                      role="menuitemcheckbox"
+                      aria-checked={room.locked}
+                      onClick={() => actions.lock(!room.locked).catch((e: Error) => toast(e.message))}
+                    >
+                      <span>
+                        Lock room <small>(Ask to join)</small>
+                      </span>
+                      <span className={"mini-switch" + (room.locked ? " on" : "")} />
+                    </button>
                     {bots && (
                       <button role="menuitem" disabled={full} onClick={() => actions.addBot().catch((e: Error) => toast(e.message))}>
                         Add a bot {full && <small>Table full</small>}
@@ -205,7 +226,11 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
             onClick={() => (narrow ? setDrawerOpen((o) => !o) : setRailOpen((o) => !o))}
           >
             <Icon name="chat" />
-            {unread > 0 && !feedVisible && <span className="count">{unread > 9 ? "9+" : unread}</span>}
+            {pendingRequests.length > 0 && !(panelVisible && tab === "players") ? (
+              <span className="count is-alert">{pendingRequests.length > 9 ? "9+" : pendingRequests.length}</span>
+            ) : (
+              unread > 0 && !feedVisible && <span className="count">{unread > 9 ? "9+" : unread}</span>
+            )}
           </button>
           <button className="icon-btn" title="Leave table" aria-label="Leave table" onClick={leave}><Icon name="leave" /></button>
         </header>
@@ -221,6 +246,7 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
               </button>
               <button role="tab" aria-selected={tab === "players"} className={tab === "players" ? "is-on" : ""} onClick={() => setTab("players")}>
                 Players <span className="tab-count">{room.players.length}</span>
+                {pendingRequests.length > 0 && <span className="tab-count is-alert">{pendingRequests.length}</span>}
               </button>
             </div>
             {narrow && (
@@ -253,6 +279,7 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
         </aside>
         {narrow && drawerOpen && <div className="drawer-scrim" onClick={() => setDrawerOpen(false)} />}
       </div>
+      <JoinRequestsToast room={room} hidden={panelVisible && tab === "players"} />
       {settingsOpen && <SettingsModal room={room} />}
     </section>
   );
