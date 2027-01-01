@@ -136,6 +136,9 @@ export function createServer(opts: ServerOptions = {}): AppServer {
       return respondAsync(ack, () => rooms.voiceToken(socket.id, p));
     });
     socket.on("voice:mute", (p, ack) => respondAsync(ack, () => rooms.voiceMute(socket.id, p)));
+    socket.on("net:ping", (ack) => {
+      if (typeof ack === "function") ack();
+    });
     socket.on("disconnect", () => quietly(() => rooms.disconnect(socket.id)));
   });
 

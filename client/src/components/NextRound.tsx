@@ -33,15 +33,18 @@ export function NextRound({
 
   const running = !!autoDeal && !autoDeal.paused && autoDeal.at !== null;
   const paused = !!autoDeal?.paused;
-  useTicker(running, 250);
+  const now = Date.now() + skew;
+  const resumeLockSecs = paused && autoDeal?.resumeAt ? Math.max(0, Math.ceil((autoDeal.resumeAt - now) / 1000)) : 0;
+  const resumeLocked = resumeLockSecs > 0;
+  useTicker(running || resumeLocked, 250);
 
-  const secsLeft = running && autoDeal?.at ? Math.max(0, Math.ceil((autoDeal.at - (Date.now() + skew)) / 1000)) : 0;
+  const secsLeft = running && autoDeal?.at ? Math.max(0, Math.ceil((autoDeal.at - now) / 1000)) : 0;
   const resumeSecs = paused ? Math.max(MIN_RESUME_SECS, Math.ceil((autoDeal?.remainingMs ?? 0) / 1000)) : 0;
   const pausedName = autoDeal?.pausedBy === meId ? "you" : room.players.find((p) => p.id === autoDeal?.pausedBy)?.name ?? "someone";
   const roundWord = room.gameId === "holdem" ? "hand" : "game";
 
   const sendCmd = async (type: "deal" | "pause" | "resume") => {
-    if (busy || (type === "deal" && !canDeal)) return;
+    if (busy || (type === "deal" && !canDeal) || (type === "resume" && resumeLocked)) return;
     setBusy(true);
     try {
       await actions.command({ type });
@@ -85,9 +88,9 @@ export function NextRound({
             type="button"
             className={"btn sm " + (paused ? "nr-resume" : "ghost")}
             onClick={() => sendCmd(paused ? "resume" : "pause")}
-            disabled={busy}
+            disabled={busy || (paused && resumeLocked)}
           >
-            {paused ? "Resume" : "Pause"}
+            {paused ? (resumeLocked ? `Resume (${resumeLockSecs}s)` : "Resume") : "Pause"}
           </button>
           {iDeal && (
             <button type="button" className="btn sm gold" onClick={() => sendCmd("deal")} disabled={!canDeal || busy}>

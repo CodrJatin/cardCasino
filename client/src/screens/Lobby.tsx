@@ -6,6 +6,7 @@ import { MiniCard } from "../components/Card";
 import { Feed } from "../components/Feed";
 import { PlayersPanel } from "../components/PlayersPanel";
 import { Brand, Icon } from "../components/Icons";
+import { PingBadge } from "../components/PingBadge";
 import { ChatBubble } from "../components/SeatPod";
 import { useIsSpeaking, VoiceAvatarBadge, VoiceControls } from "../components/VoiceControls";
 import type { RoomPlayer } from "../../../shared/protocol";
@@ -65,6 +66,7 @@ export function Lobby({ room }: { room: RoomView }) {
       <header className="topbar">
         <button className="plain" onClick={leave} aria-label="Leave and go home"><Brand /></button>
         <div className="spacer" />
+        <PingBadge />
         <VoiceControls />
         {room.gameId === "holdem" && <button className="btn ghost sm topbar-action" onClick={() => openModal("ranks")} aria-label="Hand rankings" title="Hand rankings"><Icon name="book" /><span className="hide-sm">Hand rankings</span></button>}
         <button className="btn ghost sm topbar-action" onClick={leave} aria-label="Leave" title="Leave"><Icon name="leave" /><span className="hide-sm">Leave</span></button>

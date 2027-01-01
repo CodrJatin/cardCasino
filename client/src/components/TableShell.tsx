@@ -7,6 +7,7 @@ import { actions, leaveTable, setPrefs, useStore } from "../lib/store";
 import { askConfirm, copyText, openModal, toast, useUI } from "../lib/ui";
 import { Feed, type FeedItem } from "./Feed";
 import { Brand, Icon } from "./Icons";
+import { PingBadge } from "./PingBadge";
 import { PlayersPanel } from "./PlayersPanel";
 import { SettingsModal } from "./SettingsModal";
 import { VoiceControls } from "./VoiceControls";
@@ -110,6 +111,7 @@ export function TableShell({ room, info, stage, dock, feed, menu, tools, leaveWa
           </div>
           {info && <div className="blind-info">{info}</div>}
           <div className="spacer" />
+          <PingBadge />
           <VoiceControls />
           {tools}
           <button className="icon-btn hide-sm" title={prefs.sound ? "Mute sounds" : "Turn sounds on"} aria-label="Toggle sound" onClick={() => setPrefs({ sound: !prefs.sound })}>

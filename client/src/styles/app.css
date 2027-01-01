@@ -792,8 +792,14 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
 }
 .net-banner svg, .toast svg { width: 16px; height: 16px; }
 .net-banner { top: 14px; background: #3b2316; color: #f6d3b5; border: 1px solid rgba(217,101,91,0.4); }
-.toast { bottom: 22px; background: #1b2230; color: var(--text); border: 1px solid var(--line-2); }
-.toast svg { color: var(--ok); }
+.toast {
+  top: 70px; max-width: min(460px, calc(100vw - 24px));
+  background: #1b2230; color: var(--text); border: 1px solid var(--line-2);
+  pointer-events: none; text-align: center;
+  animation: toastIn 0.3s var(--ease-out);
+}
+.toast svg { color: var(--ok); flex: none; }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-8px); } }
 
 /* ---------- table: hide-on-small ---------- */
 .room-chip .hide-sm { color: var(--muted); }
@@ -936,6 +942,7 @@ input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius
   .gbar .brand { font-size: 0; }
   .gbar .brand svg { margin: 0; }
   .gbar [title="Sound"], #railToggle { display: none; }
+  .toast { top: 62px; padding: 8px 14px; font-size: 12.5px; }
   .dock { padding: 0 12px 14px; gap: 10px; }
 
   .my-hand { justify-content: flex-start; gap: 12px; }

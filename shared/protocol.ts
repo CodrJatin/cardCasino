@@ -66,6 +66,8 @@ export interface AutoDealView {
   pausedBy: string | null;
   /** Remaining milliseconds captured when paused. */
   remainingMs: number | null;
+  /** Epoch ms before which the pause cannot be resumed; null when running. */
+  resumeAt: number | null;
 }
 
 export type Ack<T = {}> = (res: ({ ok: true } & T) | { ok: false; error: string }) => void;
@@ -105,6 +107,8 @@ export interface ClientToServer {
   "voice:token": (p: { listenOnly?: boolean } | undefined, ack: Ack<VoiceTokenResult>) => void;
   /** Host mutes a player's published microphone track. */
   "voice:mute": (p: { playerId: string }, ack: Ack) => void;
+  /** Lightweight round-trip ping check for header latency readout. */
+  "net:ping": (ack: () => void) => void;
 }
 
 export interface ServerToClient {

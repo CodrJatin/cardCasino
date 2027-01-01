@@ -35,6 +35,8 @@ export interface AppState {
   notice: string | null;
   /** Server clock minus local clock (ms), from the last game view. */
   skew: number;
+  /** Latest socket round-trip time in ms, or null while disconnected/measuring. */
+  pingMs: number | null;
 }
 
 let state: AppState = {
@@ -49,6 +51,7 @@ let state: AppState = {
   prefs: session.prefs(),
   notice: null,
   skew: 0,
+  pingMs: null,
 };
 
 const bubbleTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -94,9 +97,52 @@ export function useStore<T>(sel: (s: AppState) => T): T {
 
 export const socket: AppSocket = io({ transports: ["websocket", "polling"], autoConnect: true });
 
+const PING_INTERVAL_MS = 3000;
+let pingTimer: ReturnType<typeof setInterval> | null = null;
+let pingGen = 0;
+let pingInFlightAt: number | null = null;
+
+function measurePing() {
+  if (!socket.connected) return;
+  if (typeof document !== "undefined" && document.hidden) return;
+  const now = performance.now();
+  if (pingInFlightAt !== null && now - pingInFlightAt < 5000) return;
+  const gen = pingGen;
+  pingInFlightAt = now;
+  socket.emit("net:ping", () => {
+    if (gen !== pingGen) return;
+    pingInFlightAt = null;
+    if (!state.connected) return;
+    set({ pingMs: Math.max(0, Math.round(performance.now() - now)) });
+  });
+}
+
+function startPing() {
+  stopPing();
+  pingGen++;
+  measurePing();
+  pingTimer = setInterval(measurePing, PING_INTERVAL_MS);
+}
+
+function stopPing() {
+  pingGen++;
+  pingInFlightAt = null;
+  if (pingTimer) {
+    clearInterval(pingTimer);
+    pingTimer = null;
+  }
+}
+
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && socket.connected) measurePing();
+  });
+}
+
 /* ---------------- inbound ---------------- */
 socket.on("connect", () => {
   set({ connected: true, everConnected: true });
+  startPing();
   // Re-join after a dropped connection or server restart.
   const me = state.me;
   if (me) {
@@ -104,7 +150,10 @@ socket.on("connect", () => {
     if (seat) joinTable(me.code, session.name() || "Player").catch(() => leaveLocal("This table is no longer available."));
   }
 });
-socket.on("disconnect", () => set({ connected: false }));
+socket.on("disconnect", () => {
+  stopPing();
+  set({ connected: false, pingMs: null });
+});
 socket.on("connect_error", () => set({ everConnected: true }));
 
 socket.on("room:state", (room) => {

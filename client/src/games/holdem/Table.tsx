@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { Card as CardCode } from "../../../../shared/cards";
 import { evaluate } from "../../../../shared/evaluator";
 import type { HandView, HoldemView, LogEntry } from "../../../../shared/holdem/types";
-import type { RoomView } from "../../../../shared/protocol";
+import type { RoomPlayer, RoomView } from "../../../../shared/protocol";
+import { Avatar } from "../../components/Avatar";
 import { Card, MiniCard } from "../../components/Card";
 import type { FeedItem } from "../../components/Feed";
 import { Icon } from "../../components/Icons";
@@ -269,7 +270,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
     <div className={"table-wrap" + (showCrest ? " has-result" : "")} ref={tableRef}>
       <div className="felt"><div className="felt-mark">cardCasino</div></div>
 
-      {showCrest && <ResultCard hand={hand!} meId={meId} nameOf={nameOf} />}
+      {showCrest && <ResultCard hand={hand!} meId={meId} players={room.players} nameOf={nameOf} />}
 
       <div className={"pot" + (potNow ? "" : " empty")} key={`pot-${hand?.potTotal}`}>
         <span className="stack"><i className="chip" style={{ top: 4 }} /><i className="chip k" style={{ top: 0 }} /></span>
@@ -551,7 +552,7 @@ function SeatTags({ pos, dealer, sb, bb }: { pos: { x: number; y: number }; deal
   );
 }
 
-function ResultCard({ hand, meId, nameOf }: { hand: HandView; meId: string; nameOf: (id: string) => string }) {
+function ResultCard({ hand, meId, players, nameOf }: { hand: HandView; meId: string; players: RoomPlayer[]; nameOf: (id: string) => string }) {
   const r = hand.result!;
   const totals = new Map<string, number>();
   r.winners.forEach((w) => totals.set(w.id, (totals.get(w.id) ?? 0) + w.amount));
@@ -560,31 +561,39 @@ function ResultCard({ hand, meId, nameOf }: { hand: HandView; meId: string; name
   const lead = r.winners.find((w) => w.id === top[0][0]);
   const split = totals.size > 1;
   const note = r.uncontested ? "everyone else folded" : lead?.handName ?? "";
+  const winnerPlayers = top
+    .map(([id]) => players.find((p) => p.id === id))
+    .filter((p): p is RoomPlayer => !!p)
+    .slice(0, 3);
   return (
     <div className={"result-crest" + (iWon ? " is-me" : "")} aria-live="polite">
-      <div className="crest-eyebrow">
-        <i aria-hidden="true" />
-        <span>{iWon ? (split ? "Split pot" : "You win") : "Hand over"}</span>
-        <i aria-hidden="true" />
+      {winnerPlayers.length > 0 && (
+        <div className="crest-avatars" aria-hidden="true">
+          {winnerPlayers.map((p) => (
+            <Avatar key={p.id} name={p.name} avatar={p.avatar} className="crest-avatar" />
+          ))}
+        </div>
+      )}
+      <div className="crest-body">
+        <h3 className="crest-main">
+          {iWon && !split ? "You win!" : split ? top.map(([id]) => nameOf(id)).join(" & ") + " split it" : `${nameOf(top[0][0])} takes it`}
+        </h3>
+        <p className="crest-meta">
+          {top.map(([id, amt], i) => (
+            <span key={id}>
+              {i > 0 && <span className="sep"> · </span>}
+              {split && <>{nameOf(id)} </>}
+              <b>+{fmt(amt)}</b>
+            </span>
+          ))}
+          {note && (
+            <>
+              <span className="sep">·</span>
+              <span>{note}</span>
+            </>
+          )}
+        </p>
       </div>
-      <h3 className="crest-main">
-        {iWon && !split ? "Nicely played." : split ? top.map(([id]) => nameOf(id)).join(" & ") + " split it" : `${nameOf(top[0][0])} takes it`}
-      </h3>
-      <p className="crest-meta">
-        {top.map(([id, amt], i) => (
-          <span key={id}>
-            {i > 0 && <span className="sep"> · </span>}
-            {split && <>{nameOf(id)} </>}
-            <b>+{fmt(amt)}</b>
-          </span>
-        ))}
-        {note && (
-          <>
-            <span className="sep">·</span>
-            <span>{note}</span>
-          </>
-        )}
-      </p>
     </div>
   );
 }
