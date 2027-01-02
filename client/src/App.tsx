@@ -6,7 +6,7 @@ import { parseRoute, usePath } from "./lib/router";
 import { useStore } from "./lib/store";
 import { closeModal, useUI } from "./lib/ui";
 import { Home } from "./screens/Home";
-import { TableRoute } from "./screens/TableRoute";
+import { RoomRoute } from "./screens/Room";
 import { DeckPreview } from "./screens/DeckPreview";
 
 export function App() {
@@ -25,8 +25,8 @@ export function App() {
     <>
       <Sprite />
       <div className="ambient" />
-      {(route.name === "home" || route.name === "create") && <Home />}
-      {route.name === "table" && <TableRoute code={route.code} />}
+      {route.name === "home" && <Home />}
+      {route.name === "room" && <RoomRoute key={route.code} code={route.code} tableNo={route.tableNo} />}
       {route.name === "cards" && <DeckPreview />}
       <RankingsModal />
       <ConfirmDialog />

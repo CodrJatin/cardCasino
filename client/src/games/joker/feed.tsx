@@ -1,6 +1,6 @@
 import { RANK_WORD, rankOf, type Card as CardCode } from "../../../../shared/cards";
 import type { JokerView } from "../../../../shared/joker/types";
-import type { RoomView } from "../../../../shared/protocol";
+import type { TableView } from "../../../../shared/protocol";
 import { MiniCard } from "../../components/Card";
 import type { FeedItem } from "../../components/Feed";
 
@@ -14,8 +14,8 @@ export function rankPlural(c: CardCode) {
  * Table feed for Joker: only the end-of-game result (who was left holding the joker, plus the
  * order everyone else went safe). Per-move lines are left out so the feed stays mostly chat.
  */
-export function jokerFeed(view: JokerView, room: RoomView, meId: string): FeedItem[] {
-  const name = (id: string) => (id === meId ? "You" : room.players.find((p) => p.id === id)?.name ?? "A player who left");
+export function jokerFeed(view: JokerView, table: TableView, meId: string): FeedItem[] {
+  const name = (id: string) => (id === meId ? "You" : table.players.find((p) => p.id === id)?.name ?? "A player who left");
   const out: FeedItem[] = [];
   const safe: string[] = [];
   for (const e of view.log) {

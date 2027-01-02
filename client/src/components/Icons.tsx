@@ -5,6 +5,8 @@ const SPRITE = `
 <symbol id="s-d" viewBox="0 0 100 100"><path fill="currentColor" d="M50 2Q70 30 90 50 70 70 50 98 30 70 10 50 30 30 50 2z"/></symbol>
 <symbol id="s-c" viewBox="0 0 100 100"><g fill="currentColor"><circle cx="50" cy="28" r="21"/><circle cx="26" cy="58" r="21"/><circle cx="74" cy="58" r="21"/><path d="M44 44h12v14c0 18 5 28 14 38H30c9-10 14-20 14-38z"/></g></symbol>
 <symbol id="i-logo" viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c3 4.6 8.5 7.3 8.5 12a4.5 4.5 0 0 1-7.6 3.2c.3 1.8 1 3 2.4 3.8H8.7c1.4-.8 2.1-2 2.4-3.8A4.5 4.5 0 0 1 3.5 14C3.5 9.3 9 6.6 12 2z"/><circle cx="12" cy="13" r="1.4" fill="#0b0f16"/></symbol>
+<symbol id="i-floor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4" width="7.5" height="6.5" rx="2"/><rect x="13.5" y="4" width="7" height="6.5" rx="2"/><rect x="3.5" y="13.5" width="7.5" height="6.5" rx="2"/><path d="M17 14.5v5M14.5 17h5" stroke-linecap="round"/></g></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 <symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></g></symbol>
 <symbol id="i-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></g></symbol>
 <symbol id="i-share" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></g></symbol>
@@ -49,7 +51,7 @@ export function Sprite() {
 export type IconName =
   | "logo" | "copy" | "link" | "share" | "book" | "sound" | "mute" | "gear" | "leave" | "panel"
   | "close" | "spark" | "crown" | "arrow" | "send" | "check" | "pencil" | "wifi" | "chat" | "bot" | "plus" | "cards" | "eye" | "users"
-  | "mic" | "micOff" | "headphones" | "phoneOff" | "lock" | "unlock";
+  | "floor" | "chevron" | "mic" | "micOff" | "headphones" | "phoneOff" | "lock" | "unlock";
 
 export function Icon({ name, className, size }: { name: IconName; className?: string; size?: number }) {
   return (
@@ -59,11 +61,11 @@ export function Icon({ name, className, size }: { name: IconName; className?: st
   );
 }
 
-export function Brand({ compact }: { compact?: boolean }) {
+export function Brand() {
   return (
-    <div className={"brand" + (compact ? " compact" : "")}>
+    <span className="brand">
       <Icon name="logo" />
       card<em>Casino</em>
-    </div>
+    </span>
   );
 }

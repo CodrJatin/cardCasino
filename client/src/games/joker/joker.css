@@ -83,11 +83,11 @@
 .jk-pair .card + .card { left: calc(var(--card-w) * -0.3); top: calc(var(--card-w) * -0.64); rotate: 11deg; }
 @keyframes jk-land { from { scale: 1.18; opacity: 0.4; } }
 .jk-heap-count {
-  font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; color: rgba(236,231,220,0.42);
+  font-size: 11.5px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700; color: rgba(236,231,220,0.42);
   white-space: nowrap;
 }
 .jk-heap-count b { color: rgba(246,214,153,0.8); font-weight: 800; }
-.jk-heap-count.empty { font-family: var(--f-display); font-style: italic; font-weight: 400; letter-spacing: 0.06em; text-transform: none; font-size: 13px; color: rgba(224,176,98,0.28); }
+.jk-heap-count.empty { font-family: var(--f-display); font-style: italic; font-weight: 400; letter-spacing: 0.06em; text-transform: none; font-size: 13.5px; color: rgba(224,176,98,0.28); }
 .jk-stage.is-picking .jk-heap-zone { opacity: 0.18; filter: blur(1.5px); }
 
 /* ---------- the hand you pick from ---------- */
@@ -99,10 +99,10 @@
   animation: jk-pick-in 0.42s var(--ease-out);
 }
 @keyframes jk-pick-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
-.jk-pick-head { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 13px; white-space: nowrap; }
-.jk-pick-head .avatar { width: 26px; height: 26px; font-size: 10px; }
+.jk-pick-head { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 13.5px; white-space: nowrap; }
+.jk-pick-head .avatar { width: 26px; height: 26px; font-size: 11.5px; }
 .jk-pick-head b { font-family: var(--f-display); font-weight: 500; font-size: 19px; color: var(--text); letter-spacing: -0.01em; }
-.jk-pick-head small { color: var(--muted); font-size: 12px; }
+.jk-pick-head small { color: var(--muted); font-size: 12.5px; }
 .jk-timer-track { width: 54px; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; margin-left: 4px; }
 .jk-timer { display: block; height: 100%; background: var(--gold); transform-origin: 0 50%; animation: jk-timer linear forwards; }
 @keyframes jk-timer { from { transform: scaleX(1); } 75% { background: var(--gold); } to { transform: scaleX(0); background: var(--danger); } }
@@ -125,7 +125,7 @@
 .jk-pslot.is-other { filter: brightness(0.5) saturate(0.6); }
 .jk-fan.is-riffling .jk-pslot .card { animation: jk-riffle 0.6s var(--ease-out); animation-delay: calc(var(--i) * 24ms); }
 @keyframes jk-riffle { 35% { translate: 0 calc(var(--card-w) * -0.3); } 60% { translate: 0 calc(var(--card-w) * 0.04); } }
-.jk-pick-hint { margin: 2px 0 0; min-height: 16px; font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em; }
+.jk-pick-hint { margin: 2px 0 0; min-height: 16px; font-size: 12.5px; color: var(--muted); letter-spacing: 0.02em; }
 .jk-pick.is-pending .jk-pick-hint { color: var(--gold-hi); }
 
 /* ---------- the card you just drew ---------- */
@@ -146,7 +146,7 @@
   animation: jk-text-in 0.35s var(--ease-out) backwards; animation-delay: 0.05s;
 }
 .jk-reveal-text b { font-family: var(--f-display); font-weight: 500; font-size: 26px; line-height: 1.1; letter-spacing: -0.01em; color: var(--text); }
-.jk-reveal-text span { font-size: 13px; color: var(--text-2); }
+.jk-reveal-text span { font-size: 13.5px; color: var(--text-2); }
 @keyframes jk-text-in { from { opacity: 0; transform: translateY(6px); } }
 .jk-reveal.kind-pair .card { box-shadow: 0 0 0 3px var(--gold), 0 0 50px 8px var(--gold-glow), 0 30px 50px -18px rgba(0,0,0,0.9); }
 .jk-reveal.kind-pair .jk-reveal-text b { color: var(--gold-hi); }
@@ -186,17 +186,17 @@
 .jk-over.me-lost .jk-over-card { animation: jk-joker-in 0.9s var(--ease-spring) backwards, jk-wobble 1.2s var(--ease-out) 1s; }
 @keyframes jk-joker-in { from { opacity: 0; transform: translateY(30px) scale(0.6) rotate(-30deg); } }
 .jk-over-body { min-width: 0; display: grid; gap: 4px; }
-.jk-over-body small { font-size: 10.5px; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; color: var(--muted); }
+.jk-over-body small { font-size: 11.5px; letter-spacing: 0.2em; text-transform: uppercase; font-weight: 700; color: var(--muted); }
 .jk-over-body h2 { margin: 0; font-family: var(--f-display); font-weight: 500; font-size: 25px; line-height: 1.12; letter-spacing: -0.01em; }
 .jk-over-body h2 .who { color: var(--gold-hi); }
 .jk-over-body p { margin: 0; color: var(--text-2); font-size: 13.5px; }
 .jk-places { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); display: grid; gap: 5px; }
-.jk-places li { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--text-2); animation: slideIn 0.35s var(--ease-out) backwards; }
+.jk-places li { display: flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--text-2); animation: slideIn 0.35s var(--ease-out) backwards; }
 .jk-places li:nth-child(2) { animation-delay: 0.06s; }
 .jk-places li:nth-child(3) { animation-delay: 0.12s; }
 .jk-places li:nth-child(n+4) { animation-delay: 0.18s; }
 .jk-places .ord { width: 34px; font-family: var(--f-display); font-weight: 600; color: var(--ok); font-size: 14px; }
-.jk-places .avatar { width: 22px; height: 22px; font-size: 8.5px; }
+.jk-places .avatar { width: 22px; height: 22px; font-size: 11.5px; }
 .jk-places .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jk-places li.me .nm { color: var(--text); font-weight: 700; }
 .jk-places li.lost .nm { color: #f0a49c; }
@@ -313,7 +313,7 @@
 }
 @media (max-width: 560px) and (orientation: portrait) {
   .joker-table { --reveal-w: 100px; }
-  .jk-status { font-size: 13px; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .jk-status { font-size: 13.5px; line-height: 1.3; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .jk-dock.is-turn .jk-status::before, .jk-dock.is-target .jk-status::before { display: none; }
   .jk-tools .btn { padding: 0 10px; height: 32px; }
   .jk-tools .btn .lbl { display: none; }
@@ -330,30 +330,30 @@
   .joker-table .dock { grid-template-columns: minmax(0, 1fr); padding: 0 12px 6px; }
   .jk-dock { grid-template-columns: minmax(140px, 200px) minmax(0, 1fr); align-items: center; gap: 12px; max-width: none; }
   .jk-dock-head { flex-direction: column; align-items: flex-start; gap: 4px; min-height: 0; }
-  .jk-status { white-space: normal; font-size: 12px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .jk-status { white-space: normal; font-size: 12.5px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .jk-dock.is-turn .jk-status::before, .jk-dock.is-target .jk-status::before { display: none; }
-  .jk-tools .btn { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
+  .jk-tools .btn { height: 28px; padding: 0 9px; font-size: 12.5px; border-radius: 8px; }
   .jk-dock-body { justify-items: stretch; }
-  .jk-safe-note { min-height: 56px; font-size: 13px; }
+  .jk-safe-note { min-height: 56px; font-size: 13.5px; }
   .jk-safe-mark { width: 36px; height: 36px; font-size: 14px; }
   .jk-heap { --card-w: 26px; }
-  .jk-heap-count { font-size: 9px; }
+  .jk-heap-count { font-size: 11.5px; }
   .jk-heap-zone { gap: 4px; }
   .jk-pick { padding: 8px 18px 4px; gap: 2px; }
-  .jk-pick-head { font-size: 11.5px; }
+  .jk-pick-head { font-size: 12.5px; }
   .jk-pick-head b { font-size: 15px; }
   .jk-pick-head .avatar, .jk-pick-head b { display: none; }
-  .jk-pick-hint { font-size: 10.5px; min-height: 13px; }
+  .jk-pick-hint { font-size: 11.5px; min-height: 13px; }
   .jk-reveal-text { top: calc(100% + 6px); }
   .jk-reveal-text b { font-size: 17px; }
-  .jk-reveal-text span { font-size: 11.5px; }
+  .jk-reveal-text span { font-size: 12.5px; }
   .jk-over { gap: 14px; padding: 12px 16px; }
   .jk-over-card { --card-w: 50px; }
   .jk-over-body h2 { font-size: 17px; }
-  .jk-over-body p { font-size: 12px; }
+  .jk-over-body p { font-size: 12.5px; }
   .jk-places { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 6px; padding-top: 6px; }
-  .jk-places .ord { width: auto; font-size: 12px; }
-  .jk-places li { font-size: 12px; gap: 5px; }
+  .jk-places .ord { width: auto; font-size: 12.5px; }
+  .jk-places li { font-size: 12.5px; gap: 5px; }
   .jk-places .avatar { display: none; }
   .jk-seat .jk-backs { --card-w: 14px; }
 }

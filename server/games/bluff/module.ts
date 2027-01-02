@@ -63,6 +63,10 @@ class BluffGame extends TurnGame<BluffSettings> {
   protected inGame() {
     return this.s?.order ?? [];
   }
+  protected liveDetail() {
+    const n = this.s ? engine.view(this.s, "").pileCount : 0;
+    return n ? `${n} in the pile` : "Empty pile";
+  }
   protected gameView(viewer: string) {
     const s = this.s;
     const seats = new Map(this.host.players().map((p) => [p.id, p.seat]));

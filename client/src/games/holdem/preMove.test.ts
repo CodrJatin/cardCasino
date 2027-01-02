@@ -28,7 +28,7 @@ describe("reconcilePreMove", () => {
   it("clears check when someone bets", () => {
     expect(reconcilePreMove({ kind: "check" }, 40, 1000)).toEqual({
       next: null,
-      notice: "Someone bet — pre-move cleared",
+      notice: "Someone bet, so your pre-move was cleared",
     });
   });
 
@@ -42,7 +42,7 @@ describe("reconcilePreMove", () => {
   it("clears a locked call when the bet increases", () => {
     expect(reconcilePreMove({ kind: "call", amount: 40 }, 120, 1000)).toEqual({
       next: null,
-      notice: "Bet raised — pre-move cleared",
+      notice: "Bet raised, so your pre-move was cleared",
     });
   });
 
@@ -93,26 +93,26 @@ describe("resolvePreMove", () => {
 
   it("resolves check or cancels if a bet occurred", () => {
     expect(resolvePreMove({ kind: "check" }, freeCheck)).toEqual({ action: { type: "check" } });
-    expect(resolvePreMove({ kind: "check" }, facing(20))).toEqual({ cancel: "Someone bet — your turn" });
+    expect(resolvePreMove({ kind: "check" }, facing(20))).toEqual({ cancel: "Someone bet. Your turn" });
   });
 
   it("never folds a free check when fold is queued", () => {
-    expect(resolvePreMove({ kind: "fold" }, freeCheck)).toEqual({ cancel: "Checking is free — your turn" });
+    expect(resolvePreMove({ kind: "fold" }, freeCheck)).toEqual({ cancel: "Checking is free. Your turn" });
     expect(resolvePreMove({ kind: "fold" }, facing(60))).toEqual({ action: { type: "fold" } });
   });
 
   it("calls exact or smaller amount and cancels on a raise", () => {
     expect(resolvePreMove({ kind: "call", amount: 40 }, facing(40))).toEqual({ action: { type: "call" } });
     expect(resolvePreMove({ kind: "call", amount: 40 }, facing(20))).toEqual({ action: { type: "call" } });
-    expect(resolvePreMove({ kind: "call", amount: 40 }, facing(80))).toEqual({ cancel: "Bet raised — your turn" });
-    expect(resolvePreMove({ kind: "call", amount: 40 }, freeCheck)).toEqual({ cancel: "Checking is free — your turn" });
-    expect(resolvePreMove({ kind: "call", amount: 40 }, facing(40, false))).toEqual({ cancel: "Action changed — your turn" });
+    expect(resolvePreMove({ kind: "call", amount: 40 }, facing(80))).toEqual({ cancel: "Bet raised. Your turn" });
+    expect(resolvePreMove({ kind: "call", amount: 40 }, freeCheck)).toEqual({ cancel: "Checking is free. Your turn" });
+    expect(resolvePreMove({ kind: "call", amount: 40 }, facing(40, false))).toEqual({ cancel: "Action changed. Your turn" });
   });
 
   it("resolves call-any to check when free or call when facing a bet", () => {
     expect(resolvePreMove({ kind: "call-any" }, freeCheck)).toEqual({ action: { type: "check" } });
     expect(resolvePreMove({ kind: "call-any" }, facing(500))).toEqual({ action: { type: "call" } });
-    expect(resolvePreMove({ kind: "call-any" }, facing(500, false))).toEqual({ cancel: "Action changed — your turn" });
+    expect(resolvePreMove({ kind: "call-any" }, facing(500, false))).toEqual({ cancel: "Action changed. Your turn" });
   });
 });
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { RANK_WORD, SUIT_NAME, isJoker, rankOf, rankValue, suitOf, type AnyCard, type Card as CardCode } from "../../../../shared/cards";
 import type { JokerLog, JokerPlayerView, JokerView } from "../../../../shared/joker/types";
-import type { RoomPlayer, RoomView } from "../../../../shared/protocol";
+import type { RoomPlayer, TableView } from "../../../../shared/protocol";
 import { Avatar } from "../../components/Avatar";
 import { Card, MiniCard } from "../../components/Card";
 import { NextRound } from "../../components/NextRound";
@@ -22,10 +22,10 @@ import "./joker.css";
    Joker (Old Maid) table
    ===================================================================== */
 
-export function JokerTable({ room }: { room: RoomView }) {
+export function JokerTable({ table }: { table: TableView }) {
   const raw = useStore((s) => s.game) as JokerView | null;
-  if (!raw || raw.game !== "joker") return <Shuffle label="Joker" sub={room.tableName} />;
-  return <JokerGame room={room} view={raw} />;
+  if (!raw || raw.game !== "joker") return <Shuffle label="Joker" sub={table.tableName} />;
+  return <JokerGame table={table} view={raw} />;
 }
 
 const FLY_IN = 480;
@@ -68,7 +68,7 @@ function useSize(ref: React.RefObject<HTMLElement>) {
   return s;
 }
 
-function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
+function JokerGame({ table, view }: { table: TableView; view: JokerView }) {
   const meId = useStore((s) => s.me?.playerId) ?? "";
   const skew = useStore((s) => s.skew);
   const portrait = usePortrait();
@@ -84,7 +84,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
   const { layer: flightLayer, fly, clear: clearFlights } = useFlights();
 
   /* ---------- who sits where ---------- */
-  const seated = useMemo(() => [...room.players].sort((a, b) => a.seat - b.seat), [room.players]);
+  const seated = useMemo(() => [...table.players].sort((a, b) => a.seat - b.seat), [table.players]);
   const myIdx = Math.max(0, seated.findIndex((p) => p.id === meId));
   const n = Math.max(seated.length, 2);
   const posOf = (id: string) => {
@@ -92,7 +92,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
     return seatPoint(((i - myIdx) % n + n) % n, n, "seat", portrait);
   };
   const pv = (id: string): JokerPlayerView | undefined => view.players.find((p) => p.id === id);
-  const nameOf = (id: string | null | undefined) => (id === meId ? "You" : room.players.find((p) => p.id === id)?.name ?? "Someone");
+  const nameOf = (id: string | null | undefined) => (id === meId ? "You" : table.players.find((p) => p.id === id)?.name ?? "Someone");
 
   const playing = view.phase === "playing";
   const myTurn = playing && view.turnId === meId && !!view.you?.canDraw;
@@ -463,7 +463,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
   else if (view.phase === "over") {
     status = view.loserId === meId ? "You're left holding the joker" : me?.place ? <>You finished <b>{ordinal(me.place)}</b></> : view.loserId ? <><b>{nameOf(view.loserId)}</b> is left holding the joker</> : "Game over";
   } else if (!view.you || me?.waiting) status = "You'll be dealt in next game";
-  else if (myTurn) status = <>Your turn — take a card from {tName}</>;
+  else if (myTurn) status = <>Your turn: take a card from {tName}</>;
   else if (iAmTarget) status = <><b>{nameOf(view.turnId)}</b> is taking a card from you</>;
   else if (me?.place) status = <>You're safe ({ordinal(me.place)}) · <b>{nameOf(view.turnId)}</b> takes from {tName}</>;
   else status = <><b>{nameOf(view.turnId)}</b> is taking a card from {tName}</>;
@@ -531,7 +531,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
       {myTurn && target && (
         <PickFan
           key={`${view.gameNo}-${view.lastDraw?.seq ?? 0}`}
-          target={room.players.find((p) => p.id === target.id)}
+          target={table.players.find((p) => p.id === target.id)}
           count={target.count}
           maxW={pickW}
           avail={Math.max(220, pickAvail)}
@@ -544,7 +544,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
         />
       )}
       {reveal && <RevealCard r={reveal} />}
-      {view.phase === "over" && <OverPanel view={view} room={room} meId={meId} />}
+      {view.phase === "over" && <OverPanel view={view} table={table} meId={meId} />}
     </div>
   );
 
@@ -571,7 +571,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
       </div>
       <div className="jk-dock-body">
         {view.phase === "over" ? (
-          <NextRound room={room} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal a new game" />
+          <NextRound table={table} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal a new game" />
         ) : view.you && items.length > 0 ? (
           <MyHand
             items={items}
@@ -587,7 +587,7 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
         ) : view.you && me?.place ? (
           <div className="jk-safe-note">
             <span className="jk-safe-mark">{ordinal(me.place)}</span>
-            No cards left — you're safe
+            No cards left. You're safe
           </div>
         ) : (
           <div className="jk-safe-note muted">{view.phase === "dealing" ? "Dealing…" : "Watching this game"}</div>
@@ -596,19 +596,18 @@ function JokerGame({ room, view }: { room: RoomView; view: JokerView }) {
     </div>
   );
 
-  const feed = useMemo(() => jokerFeed(view, room, meId), [view.log, view.gameNo, room.players, meId]);
+  const feed = useMemo(() => jokerFeed(view, table, meId), [view.log, view.gameNo, table.players, meId]);
 
   return (
     <>
       <TableShell
-        room={room}
+        table={table}
         className="joker-table"
         info={info}
         stage={stageNode}
         dock={dock}
         feed={feed}
         bots
-        leaveWarning={playing && hand.length ? "Your cards go to the next player." : undefined}
       />
       {flightLayer}
     </>
@@ -1054,12 +1053,12 @@ function RevealCard({ r }: { r: Reveal }) {
    Game over
    ===================================================================== */
 
-function OverPanel({ view, room, meId }: { view: JokerView; room: RoomView; meId: string }) {
+function OverPanel({ view, table, meId }: { view: JokerView; table: TableView; meId: string }) {
   const loser = view.loserId;
-  const lp = room.players.find((p) => p.id === loser);
+  const lp = table.players.find((p) => p.id === loser);
   const me = view.players.find((p) => p.id === meId);
   const ranked = view.players.filter((p) => p.place).sort((a, b) => a.place! - b.place!);
-  const nm = (id: string) => (id === meId ? "You" : room.players.find((p) => p.id === id)?.name ?? "Someone");
+  const nm = (id: string) => (id === meId ? "You" : table.players.find((p) => p.id === id)?.name ?? "Someone");
   let line: string | null = null;
   if (loser === meId) line = "It happens to everyone. Shake it off.";
   else if (me?.place === 1) line = "First out. Nicely done.";
@@ -1086,7 +1085,7 @@ function OverPanel({ view, room, meId }: { view: JokerView; room: RoomView; meId
         {line && <p>{line}</p>}
         <ol className="jk-places">
           {ranked.map((p) => {
-            const rp = room.players.find((x) => x.id === p.id);
+            const rp = table.players.find((x) => x.id === p.id);
             return (
               <li key={p.id} className={p.id === meId ? "me" : ""}>
                 <span className="ord">{ordinal(p.place!)}</span>

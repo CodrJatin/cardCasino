@@ -1,11 +1,11 @@
-import type { GameId, RoomPlayer } from "../../shared/protocol";
+import type { GameId, RoomPlayer, TableLive } from "../../shared/protocol";
 
 /** Raised for illegal moves; the message is shown to the player. */
 export class GameError extends Error {}
 
-/** What a room gives a running game. */
+/** What a table gives a running game. */
 export interface GameHost {
-  /** Current room players (seat, name, connection). */
+  /** Players sitting at this table (seat, name, connection). */
   players(): RoomPlayer[];
   /** Ask the room to push fresh game views to every player. */
   emitState(): void;
@@ -13,6 +13,8 @@ export interface GameHost {
   systemMessage(text: string, showInChat?: boolean): void;
   /** Current host's player id (the host confirms each new hand/round). */
   hostId(): string;
+  /** Someone who stood up has chips waiting again: ask them back. */
+  seatRefilled?(playerId: string): void;
 }
 
 /** What a bot wants to do, and how long a person would take to decide. */
@@ -35,13 +37,21 @@ export interface BotBrain {
   decide(view: unknown, meId: string, mem: Record<string, any>): BotDecision | null;
 }
 
-/** A running game in one room. All methods are synchronous; timers are owned by the instance. */
+/** A running game at one table. All methods are synchronous; timers are owned by the instance. */
 export interface GameInstance {
+  /** What this person may see. Anyone without a seat gets public information only. */
   viewFor(playerId: string): unknown;
+  /** Public one-line progress for people looking at the room floor. */
+  live(): TableLive;
   handleAction(playerId: string, action: unknown): void;
   handleCommand(playerId: string, cmd: { type: string; [k: string]: unknown }): void;
   playerJoined(p: RoomPlayer): void;
-  playerLeft(playerId: string): void;
+  /** With `keep`, games with chips hold on to the player's stack for when they come back. */
+  playerLeft(playerId: string, keep?: boolean): void;
+  /** People whose stack is being kept (games without chips have none). */
+  kept?(): string[];
+  /** Drop a kept stack for good. */
+  forget?(playerId: string): void;
   playerConnection(playerId: string, connected: boolean): void;
   /** Host changed settings mid-game (applied from the next hand). */
   updateSettings(settings: unknown): void;

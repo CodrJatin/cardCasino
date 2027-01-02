@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-/** Minimal history router: "/", "/create", "/t/CODE". */
+/** Minimal history router: "/", "/t/CODE" (the room) and "/t/CODE/2" (a table in it). */
 const subs = new Set<() => void>();
 window.addEventListener("popstate", () => subs.forEach((f) => f()));
 
@@ -22,14 +22,14 @@ export function usePath() {
   );
 }
 
-export type Route = { name: "home" } | { name: "create" } | { name: "cards" } | { name: "table"; code: string };
+export type Route = { name: "home" } | { name: "cards" } | { name: "room"; code: string; tableNo: number | null };
 
 export function parseRoute(path: string): Route {
-  if (path === "/create") return { name: "create" };
   if (path === "/dev/cards") return { name: "cards" };
-  const m = path.match(/^\/t\/([A-Za-z0-9]{4,8})\/?$/);
-  if (m) return { name: "table", code: m[1].toUpperCase() };
+  const m = path.match(/^\/t\/([A-Za-z0-9]{4,8})(?:\/(\d{1,2}))?\/?$/);
+  if (m) return { name: "room", code: m[1].toUpperCase(), tableNo: m[2] ? Number(m[2]) : null };
   return { name: "home" };
 }
 
+export const roomPath = (code: string, tableNo?: number | null) => `/t/${code}${tableNo ? `/${tableNo}` : ""}`;
 export const inviteUrl = (code: string) => `${location.origin}/t/${code}`;

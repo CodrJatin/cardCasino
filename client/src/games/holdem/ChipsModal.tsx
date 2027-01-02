@@ -1,28 +1,29 @@
 import { useState } from "react";
-import type { HoldemView } from "../../../../shared/holdem/types";
-import type { RoomView } from "../../../../shared/protocol";
+import type { ChipChange, HoldemView } from "../../../../shared/holdem/types";
+import type { TableView } from "../../../../shared/protocol";
 import { Avatar } from "../../components/Avatar";
 import { Icon } from "../../components/Icons";
 import { actions, useStore } from "../../lib/store";
 import { closeModal, toast } from "../../lib/ui";
 import { fmt } from "./format";
 
-type Mode = "add" | "deduct" | "set";
 const PRESETS = [500, 1000, 2000, 5000, 10000];
 const MAX_ADJUST = 1_000_000;
 
-/** Host-only dynamic chip adjustment modal (all players or one selected player, between hands). */
-export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView }) {
+const short = (c: ChipChange) => (c.mode === "add" ? `+${fmt(c.amount)}` : c.mode === "deduct" ? `−${fmt(c.amount)}` : `Set to ${fmt(c.amount)}`);
+
+/** Host-only: change chips for everyone or one player. During a hand, changes are saved and land when it ends. */
+export function ChipsModal({ table, view }: { table: TableView; view: HoldemView }) {
   const meId = useStore((s) => s.me?.playerId);
   const [target, setTarget] = useState<"all" | string>("all");
-  const [mode, setMode] = useState<Mode>("add");
+  const [mode, setMode] = useState<ChipChange["mode"]>("add");
   const [rawAmt, setRawAmt] = useState("2000");
   const [busy, setBusy] = useState(false);
 
   const midHand = view.phase === "hand";
   const amount = Math.min(MAX_ADJUST, Math.max(0, Math.round(Number(rawAmt) || 0)));
   const validAmt = mode === "set" ? rawAmt.trim() !== "" && amount >= 0 : amount >= 1;
-  const players = room.players.slice().sort((a, b) => a.seat - b.seat);
+  const players = table.players.slice().sort((a, b) => a.seat - b.seat);
   const selected = target === "all" ? null : players.find((p) => p.id === target) ?? null;
   const effectiveTarget = target === "all" || selected ? target : "all";
 
@@ -34,19 +35,30 @@ export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView })
         ? Math.max(0, curStack - amount)
         : amount;
 
+  const queue = view.chipQueue;
+  const pending = queue.find((c) => c.target === effectiveTarget);
+  const nameFor = (id: string) => (id === "all" ? "Everyone" : id === meId ? "You" : (players.find((p) => p.id === id)?.name ?? "Someone who left their seat"));
+
+  /** Choosing someone with a saved change loads it, so saving again edits it. */
+  const choose = (id: string) => {
+    setTarget(id);
+    const saved = queue.find((c) => c.target === id);
+    if (!saved) return;
+    setMode(saved.mode);
+    setRawAmt(String(saved.amount));
+  };
+
   const preview = (() => {
-    if (!validAmt) return "Enter a valid chip amount.";
-    if (effectiveTarget === "all") {
-      if (mode === "add") return `Give +${fmt(amount)} chips to everyone (${players.length} players).`;
-      if (mode === "deduct") return `Deduct ${fmt(amount)} chips from everyone (minimum 0).`;
-      return `Set everyone's stack to ${fmt(amount)} chips.`;
-    }
-    const name = selected!.id === meId ? "You" : selected!.name;
-    return `${name}: ${fmt(curStack)} → ${fmt(nextStack)} chips${nextStack === 0 ? " (out of chips)" : ""}`;
+    if (!validAmt) return "Enter a chip amount.";
+    const who = nameFor(effectiveTarget);
+    const verb = mode === "add" ? `+${fmt(amount)} chips` : mode === "deduct" ? `−${fmt(amount)} chips` : `${fmt(amount)} chips`;
+    if (midHand) return `${who}: ${verb} when this hand ends.`;
+    if (!selected) return `${who}: ${verb}.`;
+    return `${who}: ${fmt(curStack)} → ${fmt(nextStack)} chips${nextStack === 0 ? " (out of chips)" : ""}`;
   })();
 
   const apply = async () => {
-    if (busy || midHand || !validAmt) return;
+    if (busy || !validAmt) return;
     setBusy(true);
     try {
       await actions.command({ type: "adjust-chips", target: effectiveTarget, mode, amount });
@@ -55,24 +67,19 @@ export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView })
     }
     setBusy(false);
   };
+  const cancel = (id?: string) => actions.command({ type: "cancel-chips", target: id }).catch((e: Error) => toast(e.message));
 
-  const applyLabel =
-    mode === "add"
-      ? `Add ${fmt(amount)} chips`
-      : mode === "deduct"
-        ? `Deduct ${fmt(amount)} chips`
-        : `Set to ${fmt(amount)} chips`;
+  const applyLabel = midHand ? (pending ? "Update saved change" : "Save for after this hand") : mode === "add" ? `Add ${fmt(amount)} chips` : mode === "deduct" ? `Deduct ${fmt(amount)} chips` : `Set to ${fmt(amount)} chips`;
 
   return (
     <div className="overlay is-on" role="dialog" aria-modal="true" aria-label="Manage chips" onClick={(e) => e.target === e.currentTarget && closeModal()}>
       <div className="modal settings-modal chips-modal">
         <div className="modal-head">
           <div>
-            <span className="eyebrow">Host</span>
             <h2>Manage chips</h2>
             <p>
               {midHand
-                ? "Finish this hand first — chip changes apply between hands."
+                ? "A hand is being played. Save your changes now and they happen as soon as it ends."
                 : "Adjust stacks for everyone at once or pick a single player. Changes are announced in chat."}
             </p>
           </div>
@@ -80,6 +87,24 @@ export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView })
         </div>
 
         <div className="sheet-main flat">
+          {queue.length > 0 && (
+            <section className="chip-queue" aria-label="Saved changes">
+              <header>
+                <b>After this hand</b>
+                {queue.length > 1 && <button type="button" onClick={() => cancel()}>Remove all</button>}
+              </header>
+              <ul>
+                {queue.map((c) => (
+                  <li key={c.target}>
+                    <span>{nameFor(c.target)}</span>
+                    <b>{short(c)}</b>
+                    <button type="button" className="icon-btn" aria-label={`Edit change for ${nameFor(c.target)}`} title="Edit" onClick={() => choose(c.target)}><Icon name="pencil" size={16} /></button>
+                    <button type="button" className="icon-btn" aria-label={`Remove change for ${nameFor(c.target)}`} title="Remove" onClick={() => cancel(c.target)}><Icon name="close" size={16} /></button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <div className="field">
             <div className="lbl"><b>Who</b><small>Select everyone or one player</small></div>
             <div className="chip-targets" role="radiogroup" aria-label="Select player">
@@ -88,7 +113,7 @@ export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView })
                 role="radio"
                 aria-checked={effectiveTarget === "all"}
                 className={"chip-target all" + (effectiveTarget === "all" ? " is-on" : "")}
-                onClick={() => setTarget("all")}
+                onClick={() => choose("all")}
               >
                 <span className="ct-all-icon" aria-hidden="true">ALL</span>
                 <span className="ct-info">
@@ -106,7 +131,7 @@ export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView })
                     role="radio"
                     aria-checked={active}
                     className={"chip-target" + (active ? " is-on" : "")}
-                    onClick={() => setTarget(p.id)}
+                    onClick={() => choose(p.id)}
                   >
                     <Avatar name={p.name} avatar={p.avatar} />
                     <span className="ct-info">
@@ -166,14 +191,12 @@ export function ChipsModal({ room, view }: { room: RoomView; view: HoldemView })
             />
           </div>
 
-          <div className={"chip-preview" + (midHand ? " is-warn" : "")} role="status">
-            {midHand ? "Hand in progress — wait until it ends or pause between hands to apply." : preview}
-          </div>
+          <div className="chip-preview" role="status">{preview}</div>
 
           <div className="sheet-foot">
             <button type="button" className="btn ghost" onClick={closeModal}>Done</button>
-            <button type="button" className="btn gold" onClick={apply} disabled={busy || midHand || !validAmt}>
-              {busy ? "Applying…" : applyLabel}
+            <button type="button" className="btn gold" onClick={apply} disabled={busy || !validAmt}>
+              {busy ? "Saving…" : applyLabel}
             </button>
           </div>
         </div>

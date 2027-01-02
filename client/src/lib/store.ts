@@ -5,7 +5,7 @@
  */
 import { io, type Socket } from "socket.io-client";
 import { useSyncExternalStore } from "react";
-import type { ChatMessage, ClientToServer, GameId, JoinResponse, JoinResult, RoomPeekResult, RoomView, ServerToClient } from "../../../shared/protocol";
+import type { ChatMessage, ClientToServer, GameId, JoinResponse, JoinResult, Nudge, RoomMember, RoomPeekResult, RoomView, ServerToClient, TableView } from "../../../shared/protocol";
 import { session, type Prefs } from "./session";
 import { leaveVoice, syncVoicePlayers } from "./voice";
 
@@ -24,7 +24,10 @@ export interface AppState {
   everConnected: boolean;
   room: RoomView | null;
   me: { code: string; playerId: string } | null;
+  /** Game view for the table on screen (null on the floor or before a game starts). */
   game: unknown | null;
+  /** An open request to come to a table. */
+  nudge: Nudge | null;
   chat: ChatMessage[];
   /** Active chat bubbles shown briefly on each player's seat on the table. */
   chatBubbles: Record<string, TableBubble>;
@@ -36,7 +39,7 @@ export interface AppState {
   /** Server clock minus local clock (ms), from the last game view. */
   skew: number;
   /** Pending admit request while waiting for a locked room's host to let us in. */
-  pendingJoin: { code: string; name: string; tableName: string } | null;
+  pendingJoin: { code: string; name: string; roomName: string } | null;
   /** Error from a rejected/cancelled admit request (shown on JoinGate). */
   joinError: string | null;
   /** Latest socket round-trip time in ms, or null while disconnected/measuring. */
@@ -49,6 +52,7 @@ let state: AppState = {
   room: null,
   me: null,
   game: null,
+  nudge: null,
   chat: [],
   chatBubbles: {},
   unread: 0,
@@ -83,6 +87,18 @@ function showChatBubble(msg: ChatMessage) {
   }, ttl);
   bubbleTimers.set(playerId, timer);
 }
+
+/* ---------------- where am I? ---------------- */
+const memberIn = (room: RoomView | null): RoomMember | undefined => room?.members.find((m) => m.id === state.me?.playerId);
+const tableIn = (room: RoomView | null, id: string | null | undefined): TableView | undefined => (id ? room?.tables.find((t) => t.id === id) : undefined);
+/** The table on screen (undefined on the floor). */
+const tableOnScreen = (room: RoomView | null) => tableIn(room, memberIn(room)?.at);
+/** The table I have a seat at. */
+const myTableIn = (room: RoomView | null) => tableIn(room, memberIn(room)?.playing);
+
+export const useMe = () => useStore((s) => memberIn(s.room));
+export const useShownTable = () => useStore((s) => tableOnScreen(s.room));
+export const useMyTable = () => useStore((s) => myTableIn(s.room));
 
 const listeners = new Set<() => void>();
 function set(patch: Partial<AppState>) {
@@ -153,7 +169,7 @@ socket.on("connect", () => {
   const me = state.me;
   if (me) {
     const seat = session.seat(me.code);
-    if (seat) joinTable(me.code, session.name() || "Player").catch(() => leaveLocal("This table is no longer available."));
+    if (seat) joinRoom(me.code, session.name() || "Player").catch(() => leaveLocal("That room is no longer open."));
   }
 });
 socket.on("disconnect", () => {
@@ -171,26 +187,41 @@ socket.on("room:state", (room) => {
   const byId = new Map<number, ChatMessage>();
   for (const m of [...state.chat, ...room.chat]) byId.set(m.id, m);
   const chat = [...byId.values()].sort((a, b) => a.id - b.id).slice(-80);
-  // A different game means the old game view no longer fits the table that will render it.
-  const switched = state.room && state.room.code === room.code && state.room.gameId !== room.gameId;
   const changedRoom = !!state.room && state.room.code !== room.code;
   if (changedRoom) {
     clearBubbles();
     leaveVoice();
   }
-  set(switched ? { room, chat, game: null } : changedRoom ? { room, chat, chatBubbles: {} } : { room, chat });
+  // The old game view only fits the same table running the same game.
+  const before = state.room && tableOnScreen(state.room);
+  const now = tableOnScreen(room);
+  const stale = before?.id !== now?.id || before?.gameId !== now?.gameId || now?.status !== "playing";
+  const nudge = state.nudge && room.tables.some((t) => t.id === state.nudge!.tableId) && myTableIn(room)?.id !== state.nudge.tableId ? state.nudge : null;
+  set({ room, chat, nudge, ...(stale ? { game: null } : {}), ...(changedRoom ? { chatBubbles: {} } : {}) });
   syncVoicePlayers();
 });
-socket.on("game:state", (game) => {
-  const now = (game as { serverNow?: number })?.serverNow;
-  set({ game, skew: typeof now === "number" ? now - Date.now() : state.skew });
+/** When (re)joining, the game can arrive just before the reply that says who we are. Kept until then. */
+let early: { tableId: string; view: unknown } | null = null;
+socket.on("game:state", ({ tableId, view }) => {
+  if (!state.me) return void (early = { tableId, view });
+  showGame(tableId, view);
 });
+function showGame(tableId: string, view: unknown) {
+  if (!state.room || tableOnScreen(state.room)?.id !== tableId) return;
+  const now = (view as { serverNow?: number })?.serverNow;
+  set({ game: view, skew: typeof now === "number" ? now - Date.now() : state.skew });
+}
+socket.on("table:live", ({ tableId, live }) => {
+  if (!state.room) return;
+  set({ room: { ...state.room, tables: state.room.tables.map((t) => (t.id === tableId ? { ...t, live } : t)) } });
+});
+socket.on("table:nudge", (nudge) => set({ nudge }));
 socket.on("chat:message", (msg) => {
   if (state.chat.some((m) => m.id === msg.id)) return;
   set({ chat: [...state.chat, msg].slice(-80), unread: msg.kind !== "chat" || msg.playerId === state.me?.playerId ? state.unread : state.unread + 1 });
   showChatBubble(msg);
 });
-socket.on("room:kicked", ({ reason }) => leaveLocal(reason || "You were removed from the table."));
+socket.on("room:kicked", ({ reason }) => leaveLocal(reason || "You were removed from the room."));
 socket.on("room:joinResult", (res) => {
   const pending = state.pendingJoin;
   if (!pending || pending.code !== res.code) return;
@@ -217,21 +248,23 @@ function adopt(res: JoinResult, name: string) {
   session.saveSeat(res.code, res.token, res.playerId);
   session.setName(name);
   set({ me: { code: res.code, playerId: res.playerId }, notice: null, pendingJoin: null, joinError: null });
+  if (early) showGame(early.tableId, early.view);
+  early = null;
 }
 
-export async function createTable(name: string, gameId: GameId, settings: unknown, tableName?: string) {
-  const res = await request<JoinResult>((ack) => socket.emit("room:create", { name, gameId, settings, tableName, device: session.device() }, ack));
+export async function createRoom(name: string, gameId: GameId) {
+  const res = await request<JoinResult>((ack) => socket.emit("room:create", { name, gameId, device: session.device() }, ack));
   adopt(res, name);
   return res;
 }
 
-export async function joinTable(code: string, name: string): Promise<JoinResponse> {
+export async function joinRoom(code: string, name: string): Promise<JoinResponse> {
   code = code.toUpperCase();
   const token = session.seat(code)?.token;
   set({ joinError: null });
   const res = await request<JoinResponse>((ack) => socket.emit("room:join", { code, name, token, device: session.device() }, ack));
   if ("pending" in res) {
-    set({ pendingJoin: { code: res.code, name, tableName: res.tableName }, joinError: null });
+    set({ pendingJoin: { code: res.code, name, roomName: res.roomName }, joinError: null });
     return res;
   }
   adopt(res, name);
@@ -245,7 +278,7 @@ export function cancelJoin() {
 
 export const clearJoinError = () => state.joinError && set({ joinError: null });
 
-export function peekTable(code: string) {
+export function peekRoom(code: string) {
   return request<RoomPeekResult>((ack) => socket.emit("room:peek", { code: code.toUpperCase() }, ack));
 }
 
@@ -254,31 +287,42 @@ export function leaveLocal(notice: string | null = null) {
   clearBubbles();
   leaveVoice();
   if (state.me) session.forgetSeat(state.me.code);
-  set({ room: null, me: null, game: null, chat: [], chatBubbles: {}, unread: 0, notice, pendingJoin: null, joinError: null });
+  set({ room: null, me: null, game: null, nudge: null, chat: [], chatBubbles: {}, unread: 0, notice, pendingJoin: null, joinError: null });
 }
 
-export function leaveTable() {
+export function leaveRoom() {
   socket.emit("room:leave");
   leaveLocal();
 }
 
 export const actions = {
-  start: () => request((ack) => socket.emit("room:start", ack)),
-  end: () => request((ack) => socket.emit("room:end", ack)),
-  settings: (settings: unknown, tableName?: string) => request((ack) => socket.emit("room:settings", { settings, tableName }, ack)),
   lock: (locked: boolean) => request((ack) => socket.emit("room:lock", { locked }, ack)),
   admit: (requestId: string) => request((ack) => socket.emit("room:admit", { requestId }, ack)),
   admitAll: () => request((ack) => socket.emit("room:admit", { all: true }, ack)),
   deny: (requestId: string) => request((ack) => socket.emit("room:deny", { requestId }, ack)),
   kick: (playerId: string, ban = false) => request((ack) => socket.emit("room:kick", { playerId, ban }, ack)),
-  addBot: () => request((ack) => socket.emit("room:addBot", ack)),
-  switchGame: (gameId: GameId) => request((ack) => socket.emit("room:switchGame", { gameId }, ack)),
   rename: (name: string) => request((ack) => socket.emit("room:rename", { name }, ack)),
   chat: (text: string) => request((ack) => socket.emit("chat:send", { text }, ack)),
+
+  openTable: (gameId: GameId) => request<{ tableId: string }>((ack) => socket.emit("table:create", { gameId }, ack)),
+  sit: (tableId: string) => request((ack) => socket.emit("table:sit", { tableId }, ack)),
+  stand: () => request((ack) => socket.emit("table:stand", ack)),
+  look: (tableId: string | null) => request((ack) => socket.emit("table:view", { tableId }, ack)),
+  call: (tableId: string) => request((ack) => socket.emit("table:call", { tableId }, ack)),
+  closeTable: (tableId: string) => request((ack) => socket.emit("table:close", { tableId }, ack)),
+  settings: (tableId: string, settings: unknown, tableName?: string) => request((ack) => socket.emit("table:settings", { tableId, settings, tableName }, ack)),
+  start: (tableId: string) => request((ack) => socket.emit("table:start", { tableId }, ack)),
+  end: (tableId: string) => request((ack) => socket.emit("table:end", { tableId }, ack)),
+  addBot: (tableId: string) => request((ack) => socket.emit("table:addBot", { tableId }, ack)),
+  unseat: (tableId: string, playerId: string) => request((ack) => socket.emit("table:remove", { tableId, playerId }, ack)),
+  switchGame: (tableId: string, gameId: GameId) => request((ack) => socket.emit("table:switchGame", { tableId, gameId }, ack)),
+
   game: (action: unknown) => request((ack) => socket.emit("game:action", action, ack)),
   command: (cmd: { type: string; [k: string]: unknown }) => request((ack) => socket.emit("game:command", cmd, ack)),
   voiceMute: (playerId: string) => request((ack) => socket.emit("voice:mute", { playerId }, ack)),
 };
+/** Dismiss the "come to this table" prompt. */
+export const clearNudge = () => state.nudge && set({ nudge: null });
 
 export function setPrefs(p: Partial<Prefs>) {
   session.setPrefs(p);

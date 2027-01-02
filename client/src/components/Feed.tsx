@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { RoomView } from "../../../shared/protocol";
+import type { RoomView, TableView } from "../../../shared/protocol";
 import { actions, markChatRead, useStore } from "../lib/store";
 import { toast } from "../lib/ui";
 import { Avatar } from "./Avatar";
@@ -26,11 +26,12 @@ const SEND_GAP_MS = 900;
  * Move-by-move logs and room notices stay out so the conversation is easy to follow.
  * Enter (outside other controls) focuses the message box; `onWantFocus` lets the shell open it first.
  */
-export function Feed({ room, items, active = true, onWantFocus }: { room: RoomView; items: FeedItem[]; active?: boolean; onWantFocus?: () => void }) {
+export function Feed({ room, table, items, active = true, onWantFocus }: { room: RoomView; table?: TableView; items: FeedItem[]; active?: boolean; onWantFocus?: () => void }) {
   const chat = useStore((s) => s.chat);
   const meId = useStore((s) => s.me?.playerId);
   const [text, setText] = useState("");
   const [cooling, setCooling] = useState(false);
+  const tableId = table?.id;
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
@@ -44,11 +45,11 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
   const rows = useMemo(() => {
     const all: (FeedItem & { chat?: (typeof chat)[number] })[] = [
       ...items.filter((it) => it.tone === "big"),
-      ...chat.filter((m) => m.kind === "chat" || m.showInChat).map((m) => ({ key: `c${m.id}`, ts: m.ts, tone: "line" as const, playerId: m.playerId, node: null, chat: m })),
+      ...chat.filter((m) => m.kind === "chat" || (m.showInChat && (!m.tableId || m.tableId === tableId))).map((m) => ({ key: `c${m.id}`, ts: m.ts, tone: "line" as const, playerId: m.playerId, node: null, chat: m })),
     ];
     // Stable: items keep their order for equal timestamps.
     return all.map((r, i) => ({ r, i })).sort((a, b) => a.r.ts - b.r.ts || a.i - b.i).map((x) => x.r).slice(-160);
-  }, [items, chat]);
+  }, [items, chat, tableId]);
 
   useEffect(() => {
     if (active) markChatRead();
@@ -98,7 +99,9 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onWantFocus]);
-  const player = (id?: string) => room.players.find((p) => p.id === id);
+  const player = (id?: string) => room.members.find((p) => p.id === id) ?? table?.players.find((p) => p.id === id);
+  /** Everyone shares one chat, so say where someone is when it isn't here. */
+  const from = (id?: string) => (id && id !== tableId ? room.tables.find((t) => t.id === id) : undefined);
 
   return (
     <div className="feed">
@@ -112,7 +115,7 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
         }}
       >
         <div className="feed-rows" ref={rowsRef}>
-        {rows.length === 0 && <p className="empty">Say hi to the table. Winners are announced here too.</p>}
+        {rows.length === 0 && <p className="empty">Say hi. Everyone in the room sees this chat, whichever table they're at.</p>}
         {rows.map((r) => {
           if (r.chat) {
             const m = r.chat;
@@ -129,7 +132,7 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
               <div key={r.key} className={"feed-msg" + (mine ? " me" : "")}>
                 {!mine && <Avatar name={m.name || "?"} avatar={p?.avatar ?? 0} />}
                 <div className="bubble">
-                  {!mine && <small>{m.name}</small>}
+                  {!mine && <small>{m.name}{from(m.tableId) && <span> at {from(m.tableId)!.tableName}</span>}</small>}
                   {m.text}
                 </div>
               </div>
@@ -167,7 +170,7 @@ export function Feed({ room, items, active = true, onWantFocus }: { room: RoomVi
       >
         <input
           ref={inputRef}
-          placeholder="Message the table…"
+          placeholder="Message the room"
           value={text}
           maxLength={200}
           onChange={(e) => setText(e.target.value)}

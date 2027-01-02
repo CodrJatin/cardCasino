@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { createPortal } from "react-dom";
 import type { Card as CardCode, Rank } from "../../../../shared/cards";
 import type { BluffLog, BluffView } from "../../../../shared/bluff/types";
-import type { RoomView } from "../../../../shared/protocol";
+import type { TableView } from "../../../../shared/protocol";
 import { Avatar } from "../../components/Avatar";
 import { Card } from "../../components/Card";
 import type { FeedItem } from "../../components/Feed";
@@ -99,7 +99,7 @@ function seatBadges(log: BluffLog[]) {
   return m;
 }
 
-export function BluffTable({ room }: { room: RoomView }) {
+export function BluffTable({ table }: { table: TableView }) {
   const raw = useStore((s) => s.game) as BluffView | null;
   const view = raw?.game === "bluff" ? raw : null;
   const meId = useStore((s) => s.me?.playerId) ?? "";
@@ -121,11 +121,11 @@ export function BluffTable({ room }: { room: RoomView }) {
 
   /* ---------- names (kept for players who leave mid-game) ---------- */
   const names = useRef(new Map<string, string>());
-  room.players.forEach((p) => names.current.set(p.id, p.name));
+  table.players.forEach((p) => names.current.set(p.id, p.name));
   const nameOf = useCallback((id: string) => (id === meId ? "You" : names.current.get(id) ?? "A player who left"), [meId]);
 
   /* ---------- seats: only occupied seats, spread evenly, you at the bottom ---------- */
-  const seated = useMemo(() => [...room.players].sort((a, b) => a.seat - b.seat), [room.players]);
+  const seated = useMemo(() => [...table.players].sort((a, b) => a.seat - b.seat), [table.players]);
   const myIdx = Math.max(0, seated.findIndex((p) => p.id === meId));
   const total = Math.max(2, seated.length);
   const posOf = useCallback(
@@ -431,7 +431,7 @@ export function BluffTable({ room }: { room: RoomView }) {
     return m;
   }, [view]);
 
-  if (!view) return <Shuffle label="Taking your seat" sub={room.tableName} />;
+  if (!view) return <Shuffle label="Taking your seat" sub={table.tableName} />;
 
   const badges = seatBadges(view.log);
   const countOfP = (id: string) => view.players.find((p) => p.id === id)?.count ?? 0;
@@ -450,7 +450,7 @@ export function BluffTable({ room }: { room: RoomView }) {
   else if (over) {
     tone = view.winnerId === meId ? "win" : "over";
     status = view.winnerId === meId ? <>You won game #{view.gameNo}!</> : <><b>{winnerName}</b> won game #{view.gameNo}</>;
-  } else if (!you) status = "You're watching this one. You'll be dealt in next game.";
+  } else if (!you) status = "You'll be dealt in next game.";
   else if (pendingWin && last!.playerId === meId) {
     tone = "alert";
     status = <>That was your last card. You win unless <b>{turnName}</b> calls bluff.</>;
@@ -517,7 +517,7 @@ export function BluffTable({ room }: { room: RoomView }) {
             player={p}
             isMe={isMe}
             pos={pos}
-            sub={waiting ? "Watching" : <span className={n <= 2 && !over ? "bf-low" : ""}>{cardsWord(n)}</span>}
+            sub={waiting ? "Waiting" : <span className={n <= 2 && !over ? "bf-low" : ""}>{cardsWord(n)}</span>}
             badge={b}
             turn={turn}
             deadline={turn ? deadline : null}
@@ -587,7 +587,7 @@ export function BluffTable({ room }: { room: RoomView }) {
       <div className="bf-over">
         <ol className="bf-standings" aria-label="Cards left">
           {standings.map((p) => {
-            const rp = room.players.find((x) => x.id === p.id);
+            const rp = table.players.find((x) => x.id === p.id);
             return (
               <li key={p.id} className={p.id === view.winnerId ? "won" : ""}>
                 <Avatar name={rp?.name ?? nameOf(p.id)} avatar={rp?.avatar ?? 0} />
@@ -597,7 +597,7 @@ export function BluffTable({ room }: { room: RoomView }) {
             );
           })}
         </ol>
-        <NextRound room={room} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal a new game" blocked="Need at least 2 players" />
+        <NextRound table={table} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal a new game" blocked="Need at least 2 players" />
       </div>
     );
   } else if (you) {
@@ -665,7 +665,7 @@ export function BluffTable({ room }: { room: RoomView }) {
 
   return (
     <>
-      <TableShell room={room} className="bluff-table" info={info} stage={stage} dock={dock} feed={feed} leaveWarning="Your cards leave the game with you." bots />
+      <TableShell table={table} className="bluff-table" info={info} stage={stage} dock={dock} feed={feed} bots />
       {selfFly &&
         createPortal(
           <SelfFlight fly={selfFly} />,

@@ -56,11 +56,11 @@ export function VoiceControls() {
   const micLabel = micBusy
     ? "Activating microphone…"
     : listenOnly
-      ? "Listen-only — click to enable microphone"
+      ? "Listen-only. Click to enable microphone"
       : pttMode
         ? pttActive
           ? "Transmitting (Push to talk)"
-          : "Push to talk — hold Space to speak"
+          : "Push to talk. Hold Space to speak"
         : micMuted
           ? "Unmute microphone"
           : "Mute microphone";

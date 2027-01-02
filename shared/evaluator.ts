@@ -108,11 +108,11 @@ function evalSmall(cards: Card[]): HandValue {
     };
   }
   if (counts[0] === 2) {
-    const detail = n === 2 ? "A pocket pair — a strong start." : kickersText(kick(1)) || `A pair of ${plural(gv[0])}.`;
+    const detail = n === 2 ? "A pocket pair." : kickersText(kick(1)) || `A pair of ${plural(gv[0])}.`;
     return { category: 1, score: [1, ...gv], name: `Pair of ${plural(gv[0])}`, detail, best: ordered, key: groups[0].cards };
   }
   let detail: string;
-  if (n === 2) detail = suitOf(cards[0]) === suitOf(cards[1]) ? "Suited — flushes are possible." : "No pair yet. Wait for the flop.";
+  if (n === 2) detail = suitOf(cards[0]) === suitOf(cards[1]) ? "Both the same suit." : "No pair yet. Wait for the flop.";
   else detail = kickersText(kick(1)) || `${word(gv[0])} high.`;
   return { category: 0, score: [0, ...gv], name: `${word(gv[0])} high`, detail, best: ordered, key: [ordered[0]] };
 }

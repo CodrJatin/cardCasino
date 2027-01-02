@@ -24,7 +24,6 @@ export function RankingsModal() {
       <div className="modal">
         <div className="modal-head">
           <div>
-            <span className="eyebrow">Texas Hold'em</span>
             <h2>Hand rankings</h2>
             <p>Make the best five-card hand from your 2 cards plus the 5 shared cards. A hand higher on this list always wins. Suits never break ties.</p>
           </div>

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { Card as CardCode } from "../../../../shared/cards";
 import { evaluate } from "../../../../shared/evaluator";
 import type { HandView, HoldemView, LogEntry } from "../../../../shared/holdem/types";
-import type { RoomPlayer, RoomView } from "../../../../shared/protocol";
+import type { RoomPlayer, TableView } from "../../../../shared/protocol";
 import { Avatar } from "../../components/Avatar";
 import { Card, MiniCard } from "../../components/Card";
 import type { FeedItem } from "../../components/Feed";
@@ -15,6 +15,7 @@ import { compactSeats, pct, seatPoint } from "../../lib/geometry";
 import { usePortrait } from "../../lib/hooks";
 import { inviteUrl } from "../../lib/router";
 import { sfx } from "../../lib/sound";
+import { flashTitle } from "../../lib/title";
 import { actions, setPrefs, useStore } from "../../lib/store";
 import { copyText, openModal, toast, useUI } from "../../lib/ui";
 import { ActionBar } from "./ActionBar";
@@ -37,13 +38,13 @@ interface Flight {
 
 let flightId = 0;
 
-export function HoldemTable({ room }: { room: RoomView }) {
+export function HoldemTable({ table }: { table: TableView }) {
   const view = useStore((s) => s.game) as HoldemView | null;
   const meId = useStore((s) => s.me?.playerId) ?? "";
   const skew = useStore((s) => s.skew);
   const prefs = useStore((s) => s.prefs);
   const chipsOpen = useUI((s) => s.modal === "chips");
-  const isHost = room.hostId === meId;
+  const isHost = table.hostId === meId;
   const portrait = usePortrait();
   const tableRef = useRef<HTMLDivElement>(null);
   const myCardsRef = useRef<HTMLDivElement>(null);
@@ -51,7 +52,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
 
   const hand = view?.game === "holdem" ? view.hand : null;
   const settings = view?.settings;
-  const me = room.players.find((p) => p.id === meId);
+  const me = table.players.find((p) => p.id === meId);
   const mySeat = me?.seat ?? null;
   /** Hand names are the only in-game help: on when the table allows it and the player hasn't hidden them. */
   const showNames = prefs.helpers && (settings?.beginnerHelp ?? true);
@@ -67,13 +68,13 @@ export function HoldemTable({ room }: { room: RoomView }) {
 
   // Only seats in use, spread evenly (players who left mid-hand keep their spot until it ends).
   const layout = useMemo(
-    () => compactSeats([...room.players.map((p) => p.seat), ...(hand?.players.map((p) => p.seat) ?? [])], mySeat),
-    [room.players, hand?.players.map((p) => p.seat).join(), mySeat],
+    () => compactSeats([...table.players.map((p) => p.seat), ...(hand?.players.map((p) => p.seat) ?? [])], mySeat),
+    [table.players, hand?.players.map((p) => p.seat).join(), mySeat],
   );
   const posOf = (seat: number, kind: "seat" | "bet" | "dealer") => seatPoint(layout.index.get(seat) ?? 0, layout.total, kind, portrait);
   const potPoint = { x: 50, y: portrait ? 38 : 34 };
-  const seatOfId = (id: string) => room.players.find((p) => p.id === id)?.seat ?? hand?.players.find((p) => p.id === id)?.seat;
-  const nameOf = (id: string) => (id === meId ? "You" : room.players.find((p) => p.id === id)?.name ?? "A player who left");
+  const seatOfId = (id: string) => table.players.find((p) => p.id === id)?.seat ?? hand?.players.find((p) => p.id === id)?.seat;
+  const nameOf = (id: string) => (id === meId ? "You" : table.players.find((p) => p.id === id)?.name ?? "A player who left");
 
   /* ---------- derived hand state ---------- */
   const hp = (id: string) => hand?.players.find((p) => p.id === id);
@@ -223,7 +224,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
   }, [hand?.handNo]);
   const myRevealed = revealedHand === hand?.handNo;
 
-  if (!view || !settings) return <Shuffle label="Taking your seat" sub={room.tableName} />;
+  if (!view || !settings) return <Shuffle label="Taking your seat" sub={table.tableName} />;
 
   const deadline = view.turnDeadline ?? null;
   const toActName = hand?.toActId ? nameOf(hand.toActId) : null;
@@ -242,7 +243,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
     center = (
       <div className="between">
         <SelfStatus view={view} meId={meId} />
-        <NextRound room={room} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal next hand" blocked="You need at least two players with chips." />
+        <NextRound table={table} canDeal={view.canDeal} autoDeal={view.autoDeal} label="Deal next hand" blocked="You need at least two players with chips." />
       </div>
     );
   } else if (inHand && handLive) {
@@ -264,14 +265,14 @@ export function HoldemTable({ room }: { room: RoomView }) {
       />
     );
   } else {
-    center = <StatusCard view={view} room={room} meId={meId} folded={!!myHP?.folded && handLive} toActName={toActName} />;
+    center = <StatusCard view={view} table={table} meId={meId} folded={!!myHP?.folded && handLive} toActName={toActName} />;
   }
 
   const stage = (
     <div className={"table-wrap" + (showCrest ? " has-result" : "")} ref={tableRef}>
       <div className="felt"><div className="felt-mark">cardCasino</div></div>
 
-      {showCrest && <ResultCard hand={hand!} meId={meId} players={room.players} nameOf={nameOf} />}
+      {showCrest && <ResultCard hand={hand!} meId={meId} players={table.players} nameOf={nameOf} />}
 
       <div className={"pot" + (potNow ? "" : " empty")} key={`pot-${hand?.potTotal}`}>
         <span className="stack"><i className="chip" style={{ top: 4 }} /><i className="chip k" style={{ top: 0 }} /></span>
@@ -297,7 +298,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
 
       {hand && (
         <>
-          {[...new Set([hand.buttonSeat, hand.sbSeat, hand.bbSeat])].map((seat) => (
+          {[...new Set([hand.buttonSeat, hand.sbSeat, hand.bbSeat])].filter((seat) => table.players.some((p) => p.seat === seat)).map((seat) => (
             <SeatTags
               key={`tags-${seat}`}
               pos={posOf(seat, "seat")}
@@ -309,7 +310,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
         </>
       )}
 
-      {room.players.map((p) => {
+      {table.players.map((p) => {
         const pos = posOf(p.seat, "seat");
         const h = hp(p.id);
         const isMe = p.id === meId;
@@ -442,7 +443,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
   return (
     <>
       <TableShell
-        room={room}
+        table={table}
         className="holdem-table"
         bots
         info={
@@ -452,7 +453,6 @@ export function HoldemTable({ room }: { room: RoomView }) {
           </>
         }
         tools={<button className="icon-btn" title="Hand rankings" aria-label="Hand rankings" onClick={() => openModal("ranks")}><Icon name="book" /></button>}
-        leaveWarning={inHand && handLive ? "You'll fold this hand and your chips leave with you." : "Your chips leave with you."}
         feed={feed}
         playerMeta={(p) => {
           const st = view.status[p.id];
@@ -472,7 +472,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
               <span>Show hand names</span>
               <span className={"mini-switch" + (prefs.helpers ? " on" : "")} />
             </button>
-            {isHost && <button role="menuitem" onClick={() => openModal("chips")}>Manage chips</button>}
+            {isHost && <button role="menuitem" onClick={() => openModal("chips")}>Manage chips {view.chipQueue.length > 0 && <small>{view.chipQueue.length} saved</small>}</button>}
             {myStatus === "sitting-out" ? (
               <button role="menuitem" onClick={() => run("sit-in", "You're back in")}>I'm back, deal me in</button>
             ) : (
@@ -484,7 +484,7 @@ export function HoldemTable({ room }: { room: RoomView }) {
         stage={stage}
         dock={dock}
       />
-      {chipsOpen && isHost && <ChipsModal room={room} view={view} />}
+      {chipsOpen && isHost && <ChipsModal table={table} view={view} />}
     </>
   );
 }
@@ -643,6 +643,7 @@ function SelfStatus({ view, meId }: { view: HoldemView; meId: string }) {
       <div className="self-status">
         <span>You're out of chips.</span>
         {s.allowRebuy ? <button className="btn sm" onClick={() => run("rebuy")}>Rebuy {fmt(s.startingStack)}</button> : <span className="muted">Rebuys are off.</span>}
+        <button className="btn sm ghost" onClick={goToFloor}>Play something else</button>
       </div>
     );
   if (status === "sitting-out")
@@ -655,10 +656,10 @@ function SelfStatus({ view, meId }: { view: HoldemView; meId: string }) {
   return null;
 }
 
-function StatusCard({ view, room, meId, folded, toActName }: { view: HoldemView; room: RoomView; meId: string; folded: boolean; toActName: string | null }) {
+function StatusCard({ view, table, meId, folded, toActName }: { view: HoldemView; table: TableView; meId: string; folded: boolean; toActName: string | null }) {
   const status = view.status[meId];
   const s = view.settings;
-  const isHost = room.hostId === meId;
+  const isHost = table.hostId === meId;
   const run = (cmd: string) => actions.command({ type: cmd }).catch((e: Error) => toast(e.message));
   let title = "";
   let body = "";
@@ -668,8 +669,13 @@ function StatusCard({ view, room, meId, folded, toActName }: { view: HoldemView;
     body = toActName ? `Waiting for ${toActName}.` : "Watch the rest of the hand.";
   } else if (status === "busted") {
     title = "You're out of chips";
-    body = s.allowRebuy ? `Take a fresh ${fmt(s.startingStack)} chips to keep playing.` : "Rebuys are off at this table. You can stay and watch.";
-    if (s.allowRebuy) btn = <button className="btn gold" onClick={() => run("rebuy")}>Rebuy {fmt(s.startingStack)}</button>;
+    body = s.allowRebuy ? `Take a fresh ${fmt(s.startingStack)} chips to keep playing.` : "Rebuys are off here. Your seat is kept while you play another table.";
+    btn = (
+      <div className="status-actions">
+        {s.allowRebuy && <button className="btn gold" onClick={() => run("rebuy")}>Rebuy {fmt(s.startingStack)}</button>}
+        <button className="btn" onClick={goToFloor}>Play something else</button>
+      </div>
+    );
   } else if (status === "sitting-out") {
     title = "You're sitting out";
     body = "You won't be dealt in until you come back.";
@@ -678,9 +684,9 @@ function StatusCard({ view, room, meId, folded, toActName }: { view: HoldemView;
     title = "Waiting for players";
     body = "You need at least two players with chips.";
     btn = isHost ? (
-      <button className="btn" onClick={() => actions.addBot().catch((e: Error) => toast(e.message))}><Icon name="bot" />Add a bot</button>
+      <button className="btn" onClick={() => actions.addBot(table.id).catch((e: Error) => toast(e.message))}><Icon name="bot" />Add a bot</button>
     ) : (
-      <button className="btn" onClick={() => copyText(inviteUrl(room.code), "Invite link copied")}><Icon name="link" />Copy invite link</button>
+      <button className="btn" onClick={() => copyText(inviteUrl(table.code), "Invite link copied")}><Icon name="link" />Copy invite link</button>
     );
   } else {
     title = "You're in next hand";
@@ -693,23 +699,9 @@ function StatusCard({ view, room, meId, folded, toActName }: { view: HoldemView;
         <p>{body}</p>
       </div>
       {btn}
-      {view.phase === "idle" && <NextRound room={room} canDeal={view.canDeal} label="Deal" />}
+      {view.phase === "idle" && <NextRound table={table} canDeal={view.canDeal} label="Deal" />}
     </div>
   );
 }
 
-let titleTimer: ReturnType<typeof setInterval> | undefined;
-function flashTitle() {
-  const base = document.title;
-  let on = false;
-  clearInterval(titleTimer);
-  titleTimer = setInterval(() => {
-    document.title = (on = !on) ? "● Your turn" : base;
-  }, 900);
-  const stop = () => {
-    clearInterval(titleTimer);
-    document.title = base;
-    window.removeEventListener("focus", stop);
-  };
-  window.addEventListener("focus", stop);
-}
+const goToFloor = () => actions.look(null).catch((e: Error) => toast(e.message));

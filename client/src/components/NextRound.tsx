@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { AutoDealView, RoomView } from "../../../shared/protocol";
+import type { AutoDealView, TableView } from "../../../shared/protocol";
 import { useTicker } from "../lib/hooks";
 import { actions, useStore } from "../lib/store";
 import { toast } from "../lib/ui";
@@ -13,13 +13,13 @@ const MIN_RESUME_SECS = 5;
  * - The host (or anyone, if the host is away) always has Deal now / Deal next hand.
  */
 export function NextRound({
-  room,
+  table,
   canDeal,
   autoDeal,
   label = "Deal next hand",
   blocked,
 }: {
-  room: RoomView;
+  table: TableView;
   canDeal: boolean;
   autoDeal?: AutoDealView | null;
   label?: string;
@@ -28,8 +28,8 @@ export function NextRound({
   const meId = useStore((s) => s.me?.playerId);
   const skew = useStore((s) => s.skew);
   const [busy, setBusy] = useState(false);
-  const host = room.players.find((p) => p.id === room.hostId);
-  const iDeal = room.hostId === meId || !host?.connected;
+  const host = table.players.find((p) => p.id === table.hostId);
+  const iDeal = table.hostId === meId || !host?.connected;
 
   const running = !!autoDeal && !autoDeal.paused && autoDeal.at !== null;
   const paused = !!autoDeal?.paused;
@@ -40,8 +40,8 @@ export function NextRound({
 
   const secsLeft = running && autoDeal?.at ? Math.max(0, Math.ceil((autoDeal.at - now) / 1000)) : 0;
   const resumeSecs = paused ? Math.max(MIN_RESUME_SECS, Math.ceil((autoDeal?.remainingMs ?? 0) / 1000)) : 0;
-  const pausedName = autoDeal?.pausedBy === meId ? "you" : room.players.find((p) => p.id === autoDeal?.pausedBy)?.name ?? "someone";
-  const roundWord = room.gameId === "holdem" ? "hand" : "game";
+  const pausedName = autoDeal?.pausedBy === meId ? "you" : table.players.find((p) => p.id === autoDeal?.pausedBy)?.name ?? "someone";
+  const roundWord = table.gameId === "holdem" ? "hand" : "game";
 
   const sendCmd = async (type: "deal" | "pause" | "resume") => {
     if (busy || (type === "deal" && !canDeal) || (type === "resume" && resumeLocked)) return;

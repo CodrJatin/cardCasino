@@ -109,10 +109,10 @@ describe("evaluate with fewer than 5 cards", () => {
     const v = evaluate(h("Qc Qd"));
     expect(v.name).toBe("Pair of Queens");
     expect(v.category).toBe(1);
-    expect(v.detail).toBe("A pocket pair — a strong start.");
+    expect(v.detail).toBe("A pocket pair.");
   });
   it("high card suited / offsuit", () => {
-    expect(evaluate(h("Ah Kh"))).toMatchObject({ name: "Ace high", detail: "Suited — flushes are possible.", category: 0 });
+    expect(evaluate(h("Ah Kh"))).toMatchObject({ name: "Ace high", detail: "Both the same suit.", category: 0 });
     expect(evaluate(h("Ah Kd")).detail).toBe("No pair yet. Wait for the flop.");
   });
   it("3-4 cards detect made hands by rank", () => {

@@ -1,4 +1,4 @@
-/** Small localStorage wrapper: display name, seat tokens per table, and personal preferences. */
+/** Small localStorage wrapper: display name, seat tokens per room, and personal preferences. */
 const KEY = "cardcasino:v1";
 /** Pre-rebrand key: read once so saved names and seats survive the rename. */
 const OLD_KEY = "deckhouse:v1";
@@ -16,9 +16,11 @@ export interface Prefs {
   sound: boolean;
   voiceMode: "open" | "ptt";
   voiceInputId: string;
+  /** Turn down people who are at other tables. */
+  voiceFocus: boolean;
 }
 
-const DEFAULT_PREFS: Prefs = { helpers: true, sound: true, voiceMode: "open", voiceInputId: "" };
+const DEFAULT_PREFS: Prefs = { helpers: true, sound: true, voiceMode: "open", voiceInputId: "", voiceFocus: false };
 
 function read(): Saved {
   try {
@@ -61,7 +63,7 @@ export const session = {
     const s = read();
     const seats = { ...(s.seats || {}) };
     seats[code.toUpperCase()] = { token, playerId, at: Date.now() };
-    // keep the 10 most recent tables
+    // keep the 10 most recent rooms
     const recent = Object.entries(seats).sort((a, b) => b[1].at - a[1].at).slice(0, 10);
     write({ ...s, seats: Object.fromEntries(recent) });
   },

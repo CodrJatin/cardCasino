@@ -41,6 +41,13 @@ export interface HoldemAction {
   amount?: number;
 }
 
+/** A host's change to someone's chips. `target` is a player id or "all". */
+export interface ChipChange {
+  target: "all" | string;
+  mode: "add" | "deduct" | "set";
+  amount: number;
+}
+
 /** Commands outside the betting flow. */
 export type HoldemCommand =
   | { type: "sit-out" }
@@ -50,7 +57,10 @@ export type HoldemCommand =
   | { type: "deal" }
   | { type: "pause" }
   | { type: "resume" }
-  | { type: "adjust-chips"; target: "all" | string; mode: "add" | "deduct" | "set"; amount: number };
+  /** Applies at once between hands; during a hand it's saved and applies when the hand ends. */
+  | ({ type: "adjust-chips" } & ChipChange)
+  /** Drop a saved change, or all of them when there's no target. */
+  | { type: "cancel-chips"; target?: "all" | string };
 
 export type Street = "preflop" | "flop" | "turn" | "river" | "showdown" | "complete";
 
@@ -167,6 +177,8 @@ export interface HoldemView {
   nextHandAt: number | null;
   /** Between-hand auto-deal countdown and pause state. */
   autoDeal: AutoDealView | null;
+  /** Chip changes waiting for this hand to end (at most one per target, "all" first). Only the host gets these. */
+  chipQueue: ChipChange[];
   /** True when the host could deal a new hand right now (between hands, 2+ players with chips). */
   canDeal: boolean;
   /** Current hand, or the last finished hand while phase is "between". */

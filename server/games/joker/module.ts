@@ -68,6 +68,10 @@ class JokerGame extends TurnGame<JokerSettings> {
   protected inGame() {
     return this.s?.order ?? [];
   }
+  protected liveDetail() {
+    const left = this.s ? this.s.order.length - this.s.safe.length : 0;
+    return `${left} still in`;
+  }
   protected gameView(viewer: string) {
     const s = this.s;
     const seats = new Map(this.host.players().map((p) => [p.id, p.seat]));

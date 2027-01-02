@@ -160,8 +160,7 @@ function getPrefs(playerId: string): { localVolume: number; localMuted: boolean 
 }
 
 function allowedPlayerIds(): Set<string> {
-  const players = getState().room?.players ?? [];
-  return new Set(players.filter((p) => !p.bot).map((p) => p.id));
+  return new Set((getState().room?.members ?? []).map((m) => m.id));
 }
 
 function ensureAudioRoot(): HTMLDivElement {
@@ -175,10 +174,28 @@ function ensureAudioRoot(): HTMLDivElement {
   return audioRoot;
 }
 
+/** How loud people at other tables are while "focus my table" is on. */
+const FOCUS_VOLUME = 0.2;
+
+/** With focus on: is this person looking at a different table (or the floor)? */
+function isElsewhere(playerId: string): boolean {
+  const { room, me, prefs } = getState();
+  if (!prefs.voiceFocus || !room) return false;
+  const at = (id?: string) => room.members.find((m) => m.id === id)?.at ?? null;
+  return at(playerId) !== at(me?.playerId);
+}
+
+export function setVoiceFocus(on: boolean): void {
+  setPrefs({ voiceFocus: on });
+  applyAllAudioStates();
+}
+
 function applyAudioElementState(el: HTMLMediaElement, playerId: string) {
   const pref = getPrefs(playerId);
-  el.muted = state.deafened || pref.localMuted;
-  el.volume = Math.max(0, Math.min(1, pref.localVolume));
+  const quiet = isElsewhere(playerId);
+  el.volume = Math.max(0, Math.min(1, pref.localVolume * (quiet ? FOCUS_VOLUME : 1)));
+  // iPhones ignore volume set from a page: mute instead, so focus still does something there.
+  el.muted = state.deafened || pref.localMuted || (quiet && el.volume > FOCUS_VOLUME);
 }
 
 function applyAllAudioStates() {
@@ -550,7 +567,7 @@ async function connectInternal(opts: { listenOnly: boolean; unmuteOnConnect: boo
         if (isMicUnavailableError(err)) {
           effectiveListenOnly = true;
           effectiveMicMuted = true;
-          toast("Microphone unavailable — joined listen-only");
+          toast("Microphone unavailable. Joined listen-only");
         } else {
           throw err;
         }
@@ -641,7 +658,7 @@ export async function toggleMic(): Promise<void> {
         if (mySeq !== sessionSeq || activeRoom !== room) return;
         if (isMicUnavailableError(err)) {
           set({ listenOnly: true, micMuted: true, pttActive: false });
-          toast("Microphone unavailable — staying listen-only");
+          toast("Microphone unavailable. Staying listen-only");
           refreshParticipants();
         } else {
           toast(err instanceof Error ? err.message : "Could not turn on microphone.");
@@ -767,7 +784,7 @@ function setPttActive(active: boolean) {
         set({ pttActive: false, micMuted: true });
         if (isMicUnavailableError(err)) {
           set({ listenOnly: true });
-          toast("Microphone unavailable — staying listen-only");
+          toast("Microphone unavailable. Staying listen-only");
         }
         refreshParticipants();
       });
@@ -811,7 +828,7 @@ export function toggleLocalParticipantMute(playerId: string): void {
   refreshParticipants();
 }
 
-/** Drop audio/participant entries for players who left room.players. */
+/** After any room change: drop people who left, and re-apply focus (someone may have switched tables). */
 export function syncVoicePlayers(): void {
   const allowed = allowedPlayerIds();
   let changed = false;
@@ -825,9 +842,38 @@ export function syncVoicePlayers(): void {
     if (!allowed.has(playerId)) localAudioPrefs.delete(playerId);
   }
   if (changed && activeRoom) refreshParticipants();
+  if (getState().prefs.voiceFocus) applyAllAudioStates();
+}
+
+/* ---------------- idle disconnect ----------------
+   Voice minutes are metered per connected person, so don't stay connected for nobody:
+   leave after a while alone, or after a long stretch muted with no sign of life. */
+const ALONE_MS = 5 * 60_000;
+const ABSENT_MS = 45 * 60_000;
+let aloneSince: number | null = null;
+let lastSign = Date.now();
+
+function checkIdle(): void {
+  if (state.status !== "connected" || !activeRoom) {
+    aloneSince = null;
+    lastSign = Date.now();
+    return;
+  }
+  const now = Date.now();
+  aloneSince = activeRoom.remoteParticipants.size ? null : aloneSince ?? now;
+  if (!state.micMuted) lastSign = now;
+  if (aloneSince && now - aloneSince > ALONE_MS) {
+    leaveVoice();
+    toast("Left voice: nobody else was there.");
+  } else if (now - lastSign > ABSENT_MS) {
+    leaveVoice();
+    toast("Left voice: you were away for a while.");
+  }
 }
 
 if (typeof window !== "undefined") {
+  setInterval(checkIdle, 15_000);
+  for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => (lastSign = Date.now()), { passive: true });
   window.addEventListener("pagehide", () => leaveVoice());
   window.addEventListener("blur", () => {
     if (state.pttActive) setPttActive(false);

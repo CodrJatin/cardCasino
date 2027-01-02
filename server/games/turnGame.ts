@@ -3,7 +3,7 @@
  * deal -> short "dealing" pause -> turns with a clock -> game over -> host deals again.
  * Subclasses supply the rules; this class owns timers, connections and the host's deal command.
  */
-import type { RoomPlayer } from "../../shared/protocol";
+import type { RoomPlayer, TableLive } from "../../shared/protocol";
 import { AutoDeal } from "./autoDeal";
 import { GameError, type GameHost, type GameInstance } from "./types";
 
@@ -56,6 +56,8 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
   protected abstract inGame(): string[];
   /** Game-specific part of the view for one viewer. */
   protected abstract gameView(viewer: string): Record<string, unknown>;
+  /** Short public progress line, e.g. "12 in the pile". */
+  protected abstract liveDetail(): string | null;
   protected abstract readonly gameKey: string;
   /** Called when a game finishes (for chat lines). */
   protected onOver(): void {}
@@ -74,6 +76,10 @@ export abstract class TurnGame<S extends TurnSettings> implements GameInstance {
       canDeal: this.phase === "over" && this.seated().length >= this.minPlayers,
       ...this.gameView(playerId),
     };
+  }
+
+  live(): TableLive {
+    return { label: `Game ${this.gameNo}`, detail: this.phase === "over" ? "Between games" : this.liveDetail(), turnId: this.phase === "playing" ? this.turnOf() : null };
   }
 
   handleAction(playerId: string, raw: unknown): void {

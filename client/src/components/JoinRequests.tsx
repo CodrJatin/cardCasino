@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { JoinRequestView, RoomView } from "../../../shared/protocol";
+import { MAX_ROOM_PEOPLE, type JoinRequestView, type RoomView } from "../../../shared/protocol";
 import { actions, useStore } from "../lib/store";
 import { toast } from "../lib/ui";
 import { Avatar } from "./Avatar";
@@ -25,7 +25,7 @@ export function JoinRequestsToast({ room, hidden = false }: { room: RoomView; hi
   const [collapsed, setCollapsed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const prevIds = useRef<Set<string>>(new Set());
-  const full = room.players.length >= room.maxPlayers;
+  const full = room.members.length >= MAX_ROOM_PEOPLE;
 
   // Pop back open whenever someone new knocks.
   useEffect(() => {
@@ -111,7 +111,7 @@ export function JoinRequestsToast({ room, hidden = false }: { room: RoomView; hi
         <Avatar name={head.name} avatar={requestAvatar(head.id)} />
         <div className="jr-toast-txt">
           <b>{head.name}</b>
-          <small>{full ? "Table is currently full" : "Asking to join this table"}</small>
+          <small>{full ? "The room is full" : "Asking to join the room"}</small>
         </div>
       </div>
 
@@ -157,7 +157,7 @@ export function JoinRequestsToast({ room, hidden = false }: { room: RoomView; hi
 export function JoinRequestsSection({ room }: { room: RoomView }) {
   const requests = usePendingRequests(room);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const full = room.players.length >= room.maxPlayers;
+  const full = room.members.length >= MAX_ROOM_PEOPLE;
 
   if (requests.length === 0) return null;
 
@@ -215,7 +215,7 @@ export function JoinRequestsSection({ room }: { room: RoomView }) {
             <Avatar name={r.name} avatar={requestAvatar(r.id)} />
             <div className="jr-name">
               <b>{r.name}</b>
-              <small>{full ? "Table full" : "Asked to join"}</small>
+              <small>{full ? "Room full" : "Asked to join"}</small>
             </div>
             <div className="jr-row-actions">
               <button

@@ -8,8 +8,8 @@ export function Shuffle({ label, sub }: { label: string; sub?: string }) {
         <div className="rig">
           <svg className="track" viewBox="0 0 300 300" aria-hidden="true">
             <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(255,255,255,.05)" />
-            <circle cx="150" cy="150" r="140" fill="none" stroke="#e0b062" strokeWidth="1.5" strokeDasharray="120 760" strokeLinecap="round" />
-            <circle cx="150" cy="150" r="118" fill="none" stroke="rgba(224,176,98,.18)" strokeDasharray="1 6" />
+            <circle cx="150" cy="150" r="140" fill="none" stroke="var(--gold)" strokeWidth="1.5" strokeDasharray="120 760" strokeLinecap="round" />
+            <circle cx="150" cy="150" r="118" fill="none" stroke="var(--line-2)" strokeDasharray="1 6" />
           </svg>
           <div className="deck">
             {Array.from({ length: 10 }, (_, i) => (

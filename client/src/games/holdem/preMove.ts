@@ -32,7 +32,7 @@ export function reconcilePreMove(
 
   switch (pre.kind) {
     case "check":
-      if (callNow > 0) return { next: null, notice: "Someone bet — pre-move cleared" };
+      if (callNow > 0) return { next: null, notice: "Someone bet, so your pre-move was cleared" };
       return { next: pre, notice: null };
     case "check-fold":
       if (callNow > 0) return { next: { kind: "fold" }, notice: null };
@@ -42,7 +42,7 @@ export function reconcilePreMove(
       return { next: pre, notice: null };
     case "call":
       if (callNow === 0) return { next: { kind: "check" }, notice: null };
-      if (callNow > pre.amount) return { next: null, notice: "Bet raised — pre-move cleared" };
+      if (callNow > pre.amount) return { next: null, notice: "Bet raised, so your pre-move was cleared" };
       return { next: pre, notice: null };
     case "call-any":
       if (callNow >= myStack) return { next: { kind: "call", amount: myStack }, notice: null };
@@ -64,19 +64,19 @@ export function resolvePreMove(
       return { action: { type: legal.canCheck ? "check" : "fold" } };
     case "check":
       if (legal.canCheck) return { action: { type: "check" } };
-      return { cancel: "Someone bet — your turn" };
+      return { cancel: "Someone bet. Your turn" };
     case "fold":
-      if (legal.canCheck) return { cancel: "Checking is free — your turn" };
+      if (legal.canCheck) return { cancel: "Checking is free. Your turn" };
       return { action: { type: "fold" } };
     case "call":
-      if (legal.canCheck) return { cancel: "Checking is free — your turn" };
-      if (!legal.canCall) return { cancel: "Action changed — your turn" };
-      if (legal.callAmount > pre.amount) return { cancel: "Bet raised — your turn" };
+      if (legal.canCheck) return { cancel: "Checking is free. Your turn" };
+      if (!legal.canCall) return { cancel: "Action changed. Your turn" };
+      if (legal.callAmount > pre.amount) return { cancel: "Bet raised. Your turn" };
       return { action: { type: "call" } };
     case "call-any":
       if (legal.canCheck) return { action: { type: "check" } };
       if (legal.canCall) return { action: { type: "call" } };
-      return { cancel: "Action changed — your turn" };
+      return { cancel: "Action changed. Your turn" };
   }
 }
 

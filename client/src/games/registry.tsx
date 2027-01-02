@@ -3,7 +3,7 @@
  * under games/<id>/ and register it here (and on the server in server/games/registry.ts).
  */
 import type { ComponentType } from "react";
-import type { GameId, RoomView } from "../../../shared/protocol";
+import type { GameId, TableView } from "../../../shared/protocol";
 import { DEFAULT_HOLDEM_SETTINGS, type HoldemSettings } from "../../../shared/holdem/types";
 import { DEFAULT_BLUFF_SETTINGS, type BluffSettings } from "../../../shared/bluff/types";
 import { DEFAULT_JOKER_SETTINGS, type JokerSettings } from "../../../shared/joker/types";
@@ -19,7 +19,7 @@ export interface ClientGame<S = any> {
   maxPlayers: (s: S) => number;
   SettingsForm: ComponentType<{ value: S; onChange: (s: S) => void; minSeats?: number }>;
   summary: (s: S) => [string, string][];
-  Table: ComponentType<{ room: RoomView }>;
+  Table: ComponentType<{ table: TableView }>;
   /** The server can seat computer players for this game. */
   bots: boolean;
 }

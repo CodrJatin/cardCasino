@@ -48,7 +48,7 @@ export function splitRows(ranks: string[], r: number): [number, number][] {
 export function layoutHand(ranks: string[], avail: number, cw: number, maxRows = 3): HandLayout {
   const n = ranks.length;
   const h = cw * 1.4;
-  const lift = Math.round(cw * 0.24); // room for the selected card to rise
+  const lift = Math.round(cw * 0.24); // table for the selected card to rise
   const tiny = cw <= 54; // cards.css switches to one big corner index at this size
   const minStep = cw * (tiny ? 0.42 : 0.34);
   const natStep = cw * 0.62;

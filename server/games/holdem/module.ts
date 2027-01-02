@@ -4,9 +4,10 @@
  * pacing of street deals / runouts. The engine (engine.ts) owns one hand.
  */
 import { randomInt } from "node:crypto";
-import type { RoomPlayer } from "../../../shared/protocol";
+import type { RoomPlayer, TableLive } from "../../../shared/protocol";
 import {
   DEFAULT_HOLDEM_SETTINGS,
+  type ChipChange,
   type HoldemAction,
   type HoldemActionType,
   type HoldemSettings,
@@ -81,7 +82,11 @@ interface Seat {
 class HoldemGame implements GameInstance {
   private settings: HoldemSettings;
   private table = new Map<string, Seat>();
+  /** Chips of people who stood up, so leaving never costs you your stack or earns you a fresh one. */
+  private keptStacks = new Map<string, number>();
   private connected = new Map<string, boolean>();
+  /** Host's chip changes made during a hand, applied when it ends. */
+  private chipQueue: ChipChange[] = [];
   private hand: HandState | null = null;
   private phase: HoldemView["phase"] = "idle";
   private handNo = 0;
@@ -124,9 +129,28 @@ class HoldemGame implements GameInstance {
       serverNow: Date.now(),
       nextHandAt: this.nextHandAt ?? this.autoDeal.view()?.at ?? null,
       autoDeal: this.autoDeal.view(),
+      chipQueue: playerId === this.host.hostId() ? this.chipQueue : [],
       canDeal: this.phase !== "hand" && !this.nextHandTimer && this.eligibleCount() >= 2,
       hand: this.hand ? engine.handView(this.hand, playerId) : null,
     };
+  }
+
+  live(): TableLive {
+    const h = this.hand;
+    if (!h) return { label: "Waiting for players", detail: null, turnId: null };
+    const pot = h.pots.reduce((a, p) => a + p.amount, 0) + h.players.reduce((a, p) => a + p.bet, 0);
+    return { label: `Hand ${h.handNo}`, detail: this.phase === "hand" ? `Pot ${fmt(pot)}` : "Between hands", turnId: this.phase === "hand" ? h.toActId : null, cards: [...h.board] };
+  }
+
+  kept(): string[] {
+    return [...this.keptStacks.keys()];
+  }
+
+  forget(playerId: string): void {
+    this.keptStacks.delete(playerId);
+    if (!this.chipQueue.some((c) => c.target === playerId)) return;
+    this.chipQueue = this.chipQueue.filter((c) => c.target !== playerId);
+    this.host.emitState();
   }
 
   handleAction(playerId: string, raw: unknown): void {
@@ -192,6 +216,7 @@ class HoldemGame implements GameInstance {
       case "rebuy":
         if (!this.settings.allowRebuy) throw new GameError("Rebuys are turned off at this table.");
         if (seat.status !== "busted") throw new GameError("You can only rebuy when you're out of chips.");
+        if (this.phase === "hand" && this.hand?.players.some((p) => p.id === playerId)) throw new GameError("You can rebuy once this hand is over.");
         seat.stack = this.settings.startingStack;
         seat.status = "waiting";
         seat.timeouts = 0;
@@ -200,50 +225,21 @@ class HoldemGame implements GameInstance {
         break;
       case "adjust-chips": {
         if (playerId !== this.host.hostId()) throw new GameError("Only the host can change chips.");
-        if (this.phase === "hand") throw new GameError("Finish this hand first. You can change chips between hands.");
-        const mode = cmd.mode;
-        if (mode !== "add" && mode !== "deduct" && mode !== "set") throw new GameError("Invalid chip change.");
-        const rawAmt = typeof cmd.amount === "number" ? Math.round(cmd.amount) : NaN;
-        const minAmt = mode === "set" ? 0 : 1;
-        if (!Number.isFinite(rawAmt) || rawAmt < minAmt || rawAmt > MAX_ADJUST) {
-          throw new GameError(mode === "set" ? `Enter an amount between 0 and ${fmt(MAX_ADJUST)}.` : `Enter an amount between 1 and ${fmt(MAX_ADJUST)}.`);
+        const change = this.parseChipChange(cmd);
+        if (this.phase === "hand") {
+          // One per target; saving again replaces it. Everyone's change goes first so a personal one has the last word.
+          const rest = this.chipQueue.filter((c) => c.target !== change.target);
+          this.chipQueue = change.target === "all" ? [change, ...rest] : [...rest, change];
+        } else {
+          this.applyChipChange(name, change);
+          this.maybeArmAutoDeal();
         }
-        const target = cmd.target;
-        const seated = this.host.players();
-        const targets = target === "all" ? seated : seated.filter((p) => p.id === target);
-        if (!targets.length) throw new GameError("That player isn't at the table.");
-
-        for (const p of targets) {
-          const s = this.table.get(p.id);
-          if (!s) continue;
-          if (mode === "add") s.stack = Math.min(MAX_STACK, s.stack + rawAmt);
-          else if (mode === "deduct") s.stack = Math.max(0, s.stack - rawAmt);
-          else s.stack = Math.min(MAX_STACK, Math.max(0, rawAmt));
-
-          if (s.stack <= 0) {
-            s.stack = 0;
-            s.status = "busted";
-          } else if (s.status === "busted") {
-            s.status = "waiting";
-            s.timeouts = 0;
-          }
-        }
-
-        if (this.phase === "between") {
-          if (this.eligibleCount() < 2) this.autoDeal.clear();
-          else this.maybeArmAutoDeal();
-        }
-
-        const targetLabel = target === "all" ? "everyone" : targets[0].name;
-        const msg =
-          mode === "add"
-            ? `${name} gave ${fmt(rawAmt)} chips to ${targetLabel}.`
-            : mode === "deduct"
-              ? `${name} deducted ${fmt(rawAmt)} chips from ${targetLabel}.`
-              : `${name} set ${target === "all" ? "everyone's" : `${targetLabel}'s`} chips to ${fmt(rawAmt)}.`;
-        this.host.systemMessage(msg, true);
         break;
       }
+      case "cancel-chips":
+        if (playerId !== this.host.hostId()) throw new GameError("Only the host can change chips.");
+        this.chipQueue = cmd.target === undefined ? [] : this.chipQueue.filter((c) => c.target !== cmd.target);
+        break;
       default:
         throw new GameError("Unknown command.");
     }
@@ -252,16 +248,20 @@ class HoldemGame implements GameInstance {
 
   playerJoined(p: RoomPlayer): void {
     if (!this.table.has(p.id)) {
-      this.table.set(p.id, { stack: this.settings.startingStack, status: "waiting", timeouts: 0 });
+      const stack = this.keptStacks.get(p.id) ?? this.settings.startingStack;
+      this.keptStacks.delete(p.id);
+      this.table.set(p.id, { stack, status: stack > 0 ? "waiting" : "busted", timeouts: 0 });
     }
     this.connected.set(p.id, p.connected);
     this.host.emitState();
   }
 
-  playerLeft(playerId: string): void {
+  playerLeft(playerId: string, keep = false): void {
     const hand = this.hand;
-    // Their remaining stack leaves with them; chips already committed stay in the pot.
+    // Chips already committed stay in the pot; what's behind is kept for them or leaves with them.
     const inLiveHand = hand && hand.street !== "complete" && hand.players.some((p) => p.id === playerId);
+    const stack = inLiveHand ? hand.players.find((p) => p.id === playerId)!.stack : this.table.get(playerId)?.stack;
+    if (keep && stack !== undefined) this.keptStacks.set(playerId, stack);
     this.table.delete(playerId);
     this.connected.delete(playerId);
     if (inLiveHand) {
@@ -398,7 +398,11 @@ class HoldemGame implements GameInstance {
     const final = engine.stacksOf(hand);
     for (const p of hand.players) {
       const seat = this.table.get(p.id);
-      if (!seat) continue; // left mid-hand
+      if (!seat) {
+        // Left mid-hand: a kept stack still gets whatever the hand gave back.
+        if (this.keptStacks.has(p.id)) this.keptStacks.set(p.id, final[p.id] ?? 0);
+        continue;
+      }
       seat.stack = final[p.id] ?? seat.stack;
       if (seat.stack <= 0) {
         seat.stack = 0;
@@ -409,7 +413,65 @@ class HoldemGame implements GameInstance {
     // Between hands: auto-deal countdown (unless manual) with pause/resume for any player.
     this.phase = "between";
     this.nextHandAt = null;
+    // Saved chip changes land before the countdown starts, so they count for the next deal.
+    const queue = this.chipQueue;
+    this.chipQueue = [];
+    const by = this.nameOf(this.host.hostId());
+    for (const c of queue) this.applyChipChange(by, c);
     this.maybeArmAutoDeal();
+  }
+
+  /* ---------------- host chip changes ---------------- */
+
+  private parseChipChange(cmd: Record<string, unknown>): ChipChange {
+    const { mode, target } = cmd;
+    if (mode !== "add" && mode !== "deduct" && mode !== "set") throw new GameError("Invalid chip change.");
+    const amount = typeof cmd.amount === "number" ? Math.round(cmd.amount) : NaN;
+    const min = mode === "set" ? 0 : 1;
+    if (!Number.isFinite(amount) || amount < min || amount > MAX_ADJUST) throw new GameError(`Enter an amount between ${min} and ${fmt(MAX_ADJUST)}.`);
+    if (typeof target !== "string" || (target !== "all" && !this.table.has(target) && !this.keptStacks.has(target))) throw new GameError("That player isn't at the table.");
+    return { target, mode, amount };
+  }
+
+  /** Change stacks now and announce it. Only between hands. */
+  private applyChipChange(by: string, { target, mode, amount }: ChipChange): void {
+    const change = (stack: number) =>
+      mode === "add" ? Math.min(MAX_STACK, stack + amount) : mode === "deduct" ? Math.max(0, stack - amount) : amount;
+    const refilled: string[] = [];
+    let touched = false;
+
+    for (const [id, seat] of this.table) {
+      if (target !== "all" && target !== id) continue;
+      touched = true;
+      seat.stack = change(seat.stack);
+      if (seat.stack <= 0) {
+        seat.status = "busted";
+      } else if (seat.status === "busted") {
+        seat.status = "waiting";
+        seat.timeouts = 0;
+      }
+    }
+    // People who stood up are part of "everyone": a reset refills their kept seat too.
+    for (const [id, stack] of this.keptStacks) {
+      if (target !== "all" && target !== id) continue;
+      touched = true;
+      const next = change(stack);
+      this.keptStacks.set(id, next);
+      if (stack <= 0 && next > 0) refilled.push(id);
+    }
+    if (!touched) return; // they left for good while the change was waiting
+    if (this.phase === "between" && this.eligibleCount() < 2) this.autoDeal.clear();
+
+    const who = target === "all" ? "everyone" : (this.host.players().find((p) => p.id === target)?.name ?? "a kept seat");
+    this.host.systemMessage(
+      mode === "add"
+        ? `${by} gave ${fmt(amount)} chips to ${who}.`
+        : mode === "deduct"
+          ? `${by} deducted ${fmt(amount)} chips from ${who}.`
+          : `${by} set ${who}'s chips to ${fmt(amount)}.`,
+      true,
+    );
+    for (const id of refilled) this.host.seatRefilled?.(id);
   }
 
   private maybeArmAutoDeal(): void {
